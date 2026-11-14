@@ -24,10 +24,15 @@ export function MapPanel({
         />
       ) : (
         <div className="map-error">
-          <h2>Map configuration needed</h2>
+          <h2>
+            {import.meta.env.VITE_LOCAL_DEMO === "true"
+              ? "Map optional for this local demo"
+              : "Map configuration needed"}
+          </h2>
           <p>
-            Add a restricted Google Maps key to .env. Closure details remain
-            available below.
+            {import.meta.env.VITE_LOCAL_DEMO === "true"
+              ? "No Google Maps API key is required. Read the seeded demonstration closures in the text view below."
+              : "Add a restricted Google Maps key to .env. Closure details remain available below."}
           </p>
         </div>
       )}

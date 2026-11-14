@@ -1,3 +1,4 @@
+import { assertLocalDemo, demoRecords } from "./demo-seed.mjs";
 // Trusted operator tool. Never import this into the client.
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -32,6 +33,42 @@ if (action === "admin") {
   const u = await getAuth().getUser(arg);
   await getAuth().setCustomUserClaims(arg, { ...u.customClaims, admin: true });
   console.log("Admin role granted; sign out and sign back in.");
+} else if (action === "seed-demo") {
+  assertLocalDemo(process.env);
+  let user;
+  try {
+    user = await getAuth().getUserByEmail("admin@example.test");
+  } catch (error) {
+    if (error.code !== "auth/user-not-found") throw error;
+    user = await getAuth().createUser({
+      email: "admin@example.test",
+      password: "Local-demo-only-123!",
+    });
+  }
+  await getAuth().setCustomUserClaims(user.uid, { admin: true });
+  const batch = db.batch();
+  for (const { id, ...data } of demoRecords(Date.now(), user.uid)) {
+    batch.set(db.doc(`closures/${id}`), {
+      ...data,
+      start: Timestamp.fromMillis(data.start),
+      end: Timestamp.fromMillis(data.end),
+      createdAt: FieldValue.serverTimestamp(),
+      modifiedAt: FieldValue.serverTimestamp(),
+      verifiedAt:
+        data.status === "Pending" ? null : FieldValue.serverTimestamp(),
+    });
+    batch.set(db.doc(`audit/${data.lastOperation}`), {
+      closureId: id,
+      actor: user.uid,
+      at: FieldValue.serverTimestamp(),
+      version: 1,
+      action: "create",
+    });
+  }
+  await batch.commit();
+  console.log(
+    "Seeded 6 clearly labeled LOCAL DEMO records (3 active, 1 Pending, 1 future, 1 expired).",
+  );
 } else if (action === "seed") {
   if (
     !process.env.FIRESTORE_EMULATOR_HOST ||
@@ -144,7 +181,7 @@ if (action === "admin") {
   );
 } else
   throw Error(
-    "Usage: node scripts/manage.mjs admin UID | seed | export [path] | restore path",
+    "Usage: node scripts/manage.mjs admin UID | seed | seed-demo | export [path] | restore path",
   );
 function sort(v) {
   if (Array.isArray(v)) return v.map(sort);

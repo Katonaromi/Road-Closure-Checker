@@ -70,6 +70,20 @@ function App() {
         </button>
       </header>
       <main>
+        {import.meta.env.VITE_LOCAL_DEMO === "true" && (
+          <aside className="notice" aria-label="Local demo information">
+            <strong>Local demo - fictional road closures</strong>
+            <p>
+              Using Firebase emulators on this computer. No Google Maps key is
+              needed for the text view. Data resets when you stop and restart
+              the demo.
+            </p>
+            <p>
+              Local administrator: <code>admin@example.test</code> /{" "}
+              <code>Local-demo-only-123!</code>
+            </p>
+          </aside>
+        )}
         <div className="intro">
           <span className="badge">Demonstration data</span>
           <h1>A clearer view of road closures.</h1>

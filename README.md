@@ -4,6 +4,48 @@ Responsive React + TypeScript university prototype built against the approved fi
 
 Requirements, conflicts and architecture: [implementation plan](docs/IMPLEMENTATION_PLAN.md). Test evidence and remaining acceptance work: [verification record](docs/VERIFICATION.md). Module contracts for the SDD: [architecture](docs/ARCHITECTURE.md).
 
+## One-command local demo on Windows (PR #1)
+
+Install **Node.js 22 LTS with npm** and **Java JDK 21** first, with both on PATH. Windows PowerShell 5.1 (included with Windows 10/11) is sufficient. Open a new terminal after installation and check `node --version`, `npm --version`, and `java -version`. No Firebase account, Google Maps key, Firebase CLI installation, paid service or manual `.env` setup is required for this local demo. The first launch needs internet access for npm packages and the official Firebase emulator downloads.
+
+Get the PR branch once (Git for Windows is needed for these commands):
+
+```powershell
+git clone --branch feat/road-closure-checker-app https://github.com/Katonaromi/Road-Closure-Checker.git
+cd Road-Closure-Checker
+```
+
+If you already have the repository, fetch/switch to `feat/road-closure-checker-app` and pull its latest changes instead. From that repository directory, start everything with **one command**:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-LocalDemo.ps1
+```
+
+Open **http://127.0.0.1:5173** when the terminal prints **LOCAL DEMO READY**. Keep the terminal open; press **Ctrl+C** to stop the demo and its child services. The execution-policy option applies only to this invocation. The script works when the repository path contains spaces and does not need administrator privileges.
+
+The launcher:
+
+1. Checks Node/npm/Java and refuses occupied demo ports, without killing existing processes.
+2. Installs locked dependencies on first run or when lockfiles change, builds Functions, and caches downloads under ignored `work/local-demo/`.
+3. Writes **only** `work/local-demo/env/.env`; an existing root `.env` is preserved and not loaded by demo mode. Inherited Vite production settings and privileged credential variables are excluded from the demo services.
+4. Starts localhost-only Auth (9099), Firestore (8080), Functions (5001) and Emulator UI (4000) using the fixed `demo-road-closure` project.
+5. Waits for `http://127.0.0.1:5001/demo-road-closure/us-central1/publicClosures`, seeds six fictional records, checks that exactly three active public closures are returned, then starts Vite on port 5173. Failed services never produce a ready message.
+
+The text view shows **DEMO - King Fahd Road**, **DEMO - Prince Mohammed Road**, and **DEMO - Corniche Road**, all explicitly fictional and labeled as demonstration data. Three extra records illustrate Pending, future and expired states and remain unpublished. Google Maps is intentionally unconfigured; the full textual closure details remain usable. Data is temporary, and each new launch seeds fresh time windows. This does not simulate an official road feed.
+
+For the administrator workflow, open **Administrator** and use the local-only account `admin@example.test` / `Local-demo-only-123!`. Pending records can be reviewed/approved; edits, close and removal use the same Firestore Rules and transactions as the application. These credentials exist only in the Auth Emulator. Emulator UI: **http://127.0.0.1:4000**.
+
+Troubleshooting:
+
+- Missing prerequisites: install Node 22 LTS and JDK 21, then reopen PowerShell. Java must be visible to `java -version`.
+- Ports in use: stop a previous Vite/emulator/demo terminal before retrying. Ports checked are 4000, 4400, 4500, 5001, 5173, 8080, 9099 and 9150.
+- An interrupted/crashed launcher may leave `work/local-demo/launcher.lock`. After confirming its services have stopped and the ports are free, remove that file and rerun the command. Normal shutdown removes it automatically.
+- Network/download failure: the launcher prints the actual error and stops its services. Permit the official npm registry and Firebase emulator artifact source (`storage.googleapis.com`) on your network, then retry. It does not replace Firebase with a mock server.
+- To reinstall dependencies, remove the `*-dependencies.sha256` files under `work/local-demo/` and rerun. Existing downloads are cached. Stop the launcher first.
+- The shared launcher also runs as `npm run demo` after Node and Java are installed. The PowerShell entry point adds Windows prerequisite checks; it does not require PowerShell 7.
+
+Demo-specific browser checks: `npm run test:demo` (install Playwright Chromium first as described below). They exercise demo mode and the exact seed fixture with a mocked public response at desktop/phone widths; they do not establish a successful live emulator startup. Actual results and environment limits are in `docs/VERIFICATION.md`.
+
 ## Windows prerequisites
 
 - Windows 10/11, Git for Windows, VS Code or another editor.
@@ -66,9 +108,9 @@ npx firebase deploy --project YOUR_PROJECT_ID --only hosting
 
 Deployment is an operator step; it was not performed in this task. Use the HTTPS Hosting URL on iPhone. Never expose the local emulators to the public internet.
 
-## Local Firebase workflow without production credentials
+## Manual emulator setup (50-record acceptance dataset)
 
-Use a separate `.env` for local development (all keys below are **emulator placeholders**):
+The one-command launcher above is the easiest way to try the app. For a manually controlled 50-record acceptance dataset, stop the launcher first and use a separate `.env` for local development (all keys below are **emulator placeholders**):
 
 ```dotenv
 VITE_FIREBASE_API_KEY=demo-key
