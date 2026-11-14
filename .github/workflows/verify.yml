@@ -36,7 +36,16 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm --prefix functions run build
-      - run: npx playwright install --with-deps chromium
+      - name: Select installed Chrome (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $chrome = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
+          if (-not (Test-Path $chrome)) { throw 'Chrome is missing from the hosted runner' }
+          "CHROMIUM_PATH=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Select installed Chrome (Linux)
+        if: runner.os == 'Linux'
+        run: echo "CHROMIUM_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
       - run: npm run test:rules
       - name: Real local demo smoke test (Windows PowerShell 5.1)
         if: runner.os == 'Windows'

@@ -19,7 +19,7 @@ export function demoEnvironment(parent, envDir) {
   const env = { ...parent };
   for (const key of Object.keys(env)) {
     if (
-      key.startsWith("VITE_") ||
+      key.toUpperCase().startsWith("VITE_") ||
       [
         "GOOGLE_APPLICATION_CREDENTIALS",
         "FIREBASE_CONFIG",
@@ -28,7 +28,7 @@ export function demoEnvironment(parent, envDir) {
         "GCLOUD_PROJECT",
         "FIRESTORE_EMULATOR_HOST",
         "FIREBASE_AUTH_EMULATOR_HOST",
-      ].includes(key)
+      ].includes(key.toUpperCase())
     )
       delete env[key];
   }

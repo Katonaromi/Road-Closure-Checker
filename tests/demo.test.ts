@@ -16,6 +16,8 @@ it("isolates configuration from production credentials and points all data at lo
       VITE_FIREBASE_PROJECT_ID: "production",
       VITE_GOOGLE_MAPS_API_KEY: "real-key",
       VITE_UNKNOWN: "old",
+      vite_lowercase: "old",
+      google_application_credentials: "private2.json",
       GOOGLE_APPLICATION_CREDENTIALS: "private.json",
       FIREBASE_TOKEN: "token",
       PATH: "keep",
@@ -26,6 +28,8 @@ it("isolates configuration from production credentials and points all data at lo
   expect(env.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
   expect(env.FIREBASE_TOKEN).toBeUndefined();
   expect(env.VITE_UNKNOWN).toBeUndefined();
+  expect(env.vite_lowercase).toBeUndefined();
+  expect(env.google_application_credentials).toBeUndefined();
   expect(env.VITE_FIREBASE_PROJECT_ID).toBe("demo-road-closure");
   expect(env.VITE_PUBLIC_CLOSURES_URL).toBe(endpoint);
   expect(env.VITE_GOOGLE_MAPS_API_KEY).toBe("");

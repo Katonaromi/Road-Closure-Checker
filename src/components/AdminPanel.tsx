@@ -18,6 +18,16 @@ const blank = {
   start: "",
   end: "",
 };
+const labels = {
+  road: "Road name",
+  section: "Affected section / direction",
+  reason: "Reason",
+  source: "Source description",
+  lat: "Latitude",
+  lng: "Longitude",
+  start: "Start (Saudi time)",
+  end: "End (Saudi time)",
+};
 type Form = typeof blank;
 export function AdminPanel() {
   const [admin, setAdmin] = useState(false),
@@ -238,20 +248,13 @@ export function AdminPanel() {
                 : "Submit a closure"}
             </legend>
             {(Object.keys(blank) as (keyof Form)[]).map((k) => (
-              <label key={k}>
-                {
-                  {
-                    road: "Road name",
-                    section: "Affected section / direction",
-                    reason: "Reason",
-                    source: "Source description",
-                    lat: "Latitude",
-                    lng: "Longitude",
-                    start: "Start (Saudi time)",
-                    end: "End (Saudi time)",
-                  }[k]
-                }
+              <div key={k} className="form-field">
+                <label htmlFor={`closure-${k}`}>{labels[k]}</label>
                 <input
+                  id={`closure-${k}`}
+                  aria-describedby={
+                    errors[k] ? `closure-error-${k}` : undefined
+                  }
                   type={
                     k === "start" || k === "end"
                       ? "datetime-local"
@@ -264,8 +267,12 @@ export function AdminPanel() {
                   aria-invalid={!!errors[k]}
                   onChange={(e) => setForm({ ...form, [k]: e.target.value })}
                 />
-                {errors[k] && <span className="error">{errors[k]}</span>}
-              </label>
+                {errors[k] && (
+                  <span id={`closure-error-${k}`} className="error">
+                    {errors[k]}
+                  </span>
+                )}
+              </div>
             ))}
             <button onClick={submit}>
               {editing ? "Save as Pending" : "Submit as Pending"}

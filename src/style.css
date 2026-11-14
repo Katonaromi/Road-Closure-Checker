@@ -290,3 +290,11 @@ input:focus-visible {
   border-radius: 5px;
   z-index: 2;
 }
+.form-field input {
+  width: 100%;
+  margin-top: 6px;
+}
+.form-field .error {
+  display: block;
+  margin-top: 6px;
+}

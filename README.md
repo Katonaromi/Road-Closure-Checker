@@ -6,7 +6,7 @@ Requirements, conflicts and architecture: [implementation plan](docs/IMPLEMENTAT
 
 ## One-command local demo on Windows (PR #1)
 
-Install **Node.js 22 LTS with npm** and **Java JDK 21** first, with both on PATH. Windows PowerShell 5.1 (included with Windows 10/11) is sufficient. Open a new terminal after installation and check `node --version`, `npm --version`, and `java -version`. No Firebase account, Google Maps key, Firebase CLI installation, paid service or manual `.env` setup is required for this local demo. The first launch needs internet access for npm packages and the official Firebase emulator downloads.
+Your **Node.js 24.13.0** (including npm) and **Java 26.0.1** are supported by the launcher; keep both on PATH. You do not need to downgrade either runtime. Node 22 and Java 21+ are also supported. Windows PowerShell 5.1 (included with Windows 10/11) is sufficient. Open a new terminal after installation and check `node --version`, `npm --version`, and `java -version`. No Firebase account, Google Maps key, Firebase CLI installation, paid service or manual `.env` setup is required for this local demo. The first launch needs internet access for npm packages and the official Firebase emulator downloads.
 
 Get the PR branch once (Git for Windows is needed for these commands):
 
@@ -37,20 +37,22 @@ For the administrator workflow, open **Administrator** and use the local-only ac
 
 Troubleshooting:
 
-- Missing prerequisites: install Node 22 LTS and JDK 21, then reopen PowerShell. Java must be visible to `java -version`.
+- Missing prerequisites: ensure Node 24 (or 22), npm, and Java 21+ are on PATH, then reopen PowerShell. Node 24.13.0 and Java 26.0.1 are accepted. Java must be visible to `java -version`.
 - Ports in use: stop a previous Vite/emulator/demo terminal before retrying. Ports checked are 4000, 4400, 4500, 5001, 5173, 8080, 9099 and 9150.
 - An interrupted/crashed launcher may leave `work/local-demo/launcher.lock`. After confirming its services have stopped and the ports are free, remove that file and rerun the command. Normal shutdown removes it automatically.
 - Network/download failure: the launcher prints the actual error and stops its services. Permit the official npm registry and Firebase emulator artifact source (`storage.googleapis.com`) on your network, then retry. It does not replace Firebase with a mock server.
 - To reinstall dependencies, remove the `*-dependencies.sha256` files under `work/local-demo/` and rerun. Existing downloads are cached. Stop the launcher first.
 - The shared launcher also runs as `npm run demo` after Node and Java are installed. The PowerShell entry point adds Windows prerequisite checks; it does not require PowerShell 7.
 
+For the complete live local acceptance smoke test, first run `npx playwright install chromium`, then `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-LocalDemo.ps1 -SmokeTest`. This starts real emulators and Vite, checks the actual public endpoint and administrator transactions, drives the actual browser UI at desktop/phone widths, and runs the 50-record export/empty/restore drill before stopping services. **SmokeTest resets the fixed local emulator dataset**; normal startup does not run the acceptance drill. No live Firebase project is touched.
+
 Demo-specific browser checks: `npm run test:demo` (install Playwright Chromium first as described below). They exercise demo mode and the exact seed fixture with a mocked public response at desktop/phone widths; they do not establish a successful live emulator startup. Actual results and environment limits are in `docs/VERIFICATION.md`.
 
 ## Windows prerequisites
 
 - Windows 10/11, Git for Windows, VS Code or another editor.
-- **Node.js 22 LTS** and npm (Functions runtime is Node 22). Verify `node --version` and `npm --version` in PowerShell. This task also compiled successfully on Node 24; use 22 for deployment parity.
-- **Java JDK 21** on PATH for Firestore Emulator. Verify `java -version`.
+- **Node.js 24.13.0** with npm works for the local demo; Node 22 is also supported. The deployed Functions runtime remains Node 22, independently of the local runtime. Verify `node --version` and `npm --version` in PowerShell.
+- **Java 21 or newer** on PATH for Firestore Emulator; **Java 26.0.1 is accepted**. Verify `java -version`.
 - Chrome/Edge for desktop; Safari on the team's iPhone 13 Pro Max for actual GPS acceptance. Browser geolocation requires localhost or HTTPS; opening a PC's plain HTTP LAN address on an iPhone does not qualify.
 - Internet for npm, emulator/browser downloads and Google Maps. Production needs a Firebase project with Firestore, Email/Password Authentication, Functions access/billing, and a Google Cloud project with billing and Maps JavaScript API enabled.
 
@@ -162,7 +164,7 @@ npm run test:e2e
 ```
 
 - `npm test`: pure publication, validation, GPS, proximity/hysteresis and safe public projection tests.
-- `npm run test:rules`: starts Firestore Emulator and tests valid admin operations plus denied anonymous/non-admin requests, reads of protected data, unreviewed publication, forged input, missing audit, stale versions and hard deletion. Uses `demo-road-closure`; no real project credentials required. Requires a downloadable emulator JAR and Java 21. Do not accept the security implementation until these tests pass on your machine.
+- `npm run test:rules`: starts Firestore Emulator and tests valid admin operations plus denied anonymous/non-admin requests, reads of protected data, unreviewed publication, forged input, missing audit, stale versions and hard deletion. Uses `demo-road-closure`; no real project credentials required. Requires a downloadable emulator JAR and Java 21+. These tests now run in CI on Linux and Windows, including Node 24.13.0 / Java 26.0.1; consult the PR checks for the exact commit results.
 - `npm run test:e2e`: starts Vite and tests desktop and iPhone-sized Chromium with mocked public data and simulated geolocation. Covers permission disclosure, alerts, suppression, request payload minimization and read-failure recovery. These are **not** actual Safari/iPhone or real Maps/Firebase integration tests. Stop a manually running Vite server first so the test runner controls its test-only endpoint setting. If Chromium is already installed, set `$env:CHROMIUM_PATH="C:\path\to\chrome.exe"` instead of downloading Playwright Chromium.
 
 If a restricted environment prevents caches, choose writable directories in PowerShell before invoking npm/Firebase:
@@ -187,8 +189,8 @@ node scripts/manage.mjs restore ../backups/weekly.json
 
 Restore preserves document IDs and Firestore timestamp seconds/nanoseconds and reads every restored document back for equality verification. It upserts exported records and does not remove unrelated target records. On production it additionally requires `$env:CONFIRM_RESTORE` to equal `$env:GCLOUD_PROJECT`; review the target before setting it. Use approved encrypted backup storage and least-privilege IAM. Firebase managed export/import to Cloud Storage is an alternative when configured, but include both collections.
 
-Acceptance drill: seed the 50-record emulator dataset, export, stop/restart the emulator with empty data, restore, record duration and the script's equality result. Require 50 records with matching IDs/states/dates and completion within 1 hour. Schedule weekly runs via Windows Task Scheduler under the approved operator identity and record export dates. This task could not perform the drill because the emulator download was blocked; it cannot establish historical backup cadence.
+Acceptance drill: seed the 50-record emulator dataset, export, stop/restart the emulator with empty data, restore, record duration and the script's equality result. Require 50 records with matching IDs/states/dates and completion within 1 hour. Schedule weekly runs via Windows Task Scheduler under the approved operator identity and record export dates. The CI smoke test runs this drill in an empty test emulator and verifies all fields, including timestamp nanoseconds. Production backup credentials and the historical weekly backup cadence remain the database owner’s responsibility.
 
 ## Remaining acceptance work
 
-See `docs/VERIFICATION.md` for actual results. Before final acceptance: run Rules tests and full emulator admin workflow; verify restricted Maps key, real Google/Firebase integration, production TLS/IAM; run 20 cold map opens and writes under SRS network conditions and 20 timed alert trials; perform iPhone 13 Pro Max GPS/permission/background tests and the 50-record restore drill. Record OS/browser/client versions, inputs and evidence. Link failures and corrective changes to requirement IDs in GitHub Issues; review weekly as required by the project plan.
+See `docs/VERIFICATION.md` for actual results. Before final acceptance: review the passing Rules and live-emulator admin workflow checks on this PR; verify restricted Maps key, real Google/Firebase integration, production TLS/IAM; run 20 cold map opens and writes under SRS network conditions and 20 timed alert trials; perform iPhone 13 Pro Max GPS/permission/background tests and the 50-record restore drill. Record OS/browser/client versions, inputs and evidence. Link failures and corrective changes to requirement IDs in GitHub Issues; review weekly as required by the project plan.
