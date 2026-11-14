@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { createWriteStream } from "node:fs";
+import {
+  startupPolicy,
+  failureMonitor,
+  waitForPublicSnapshot,
+} from "./startup-health.mjs";
 import { mkdir, readFile, writeFile, access, open } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -162,10 +168,16 @@ process.once("SIGTERM", () => {
   void shutdown(0);
 });
 try {
-  if (![22, 24].includes(Number(process.versions.node.split(".")[0])))
-    throw Error("Use Node.js 22 or 24. Node 24.13.0 is supported.");
+  if (Number(process.versions.node.split(".")[0]) !== 24)
+    throw Error(
+      "Use Node.js 24 for this project; Node 24.13.0 is supported and matches the Functions runtime.",
+    );
   await mkdir(envDir, { recursive: true });
   env = demoEnvironment(process.env, envDir);
+  const policy = startupPolicy(process.env);
+  for (const key of Object.keys(env))
+    if (key.toUpperCase() === "FUNCTIONS_DISCOVERY_TIMEOUT") delete env[key];
+  env.FUNCTIONS_DISCOVERY_TIMEOUT = String(policy.discoverySeconds);
   env.FIREBASE_EMULATORS_PATH =
     process.env.FIREBASE_EMULATORS_PATH || join(work, "emulators");
   env.XDG_CONFIG_HOME =
@@ -201,6 +213,48 @@ try {
       join(root, "functions", "tsconfig.json"),
     ]);
     console.log(
+      `Warming local Firebase runtime dependencies (up to ${policy.discoverySeconds}s; no database requests)...`,
+    );
+    await run(
+      process.execPath,
+      [join(root, "functions", "scripts", "warmup.mjs")],
+      { timeout: policy.discoverySeconds * 1000 + 5000 },
+    );
+    // Run the real SDK's discovery protocol before starting Java services. This
+    // warms filesystem imports and reports syntax/dependency errors directly.
+    const manifestPath = join(work, "functions-manifest.json");
+    await unlink(manifestPath).catch(() => {});
+    console.log(
+      `Checking function definitions (up to ${policy.discoverySeconds}s for slow first-run imports)...`,
+    );
+    await run(
+      process.execPath,
+      [
+        join(
+          root,
+          "functions",
+          "node_modules",
+          "firebase-functions",
+          "lib",
+          "bin",
+          "firebase-functions.js",
+        ),
+      ],
+      {
+        cwd: join(root, "functions"),
+        env: { ...env, FUNCTIONS_MANIFEST_OUTPUT_PATH: manifestPath },
+        timeout: policy.discoverySeconds * 1000 + 5000,
+      },
+    );
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    if (!manifest.endpoints?.publicClosures?.httpsTrigger)
+      throw Error(
+        "Function discovery did not export publicClosures as an HTTPS function.",
+      );
+    console.log(
+      `Function source discovery passed. Firebase CLI discovery budget: ${policy.discoverySeconds}s. Node ${process.versions.node}; Functions runtime Node 24.`,
+    );
+    console.log(
       "Starting local-only Firebase Auth, Firestore and Functions emulators...",
     );
     const firebase = start(
@@ -222,16 +276,40 @@ try {
         "--config",
         join(root, "firebase.json"),
       ],
-      { service: true },
+      { service: true, stdio: ["inherit", "pipe", "pipe"] },
     );
+    const log = createWriteStream(join(work, "firebase-emulators.log"), {
+      flags: "w",
+    });
+    log.on("error", (error) => rejectServiceExit(error));
+    for (const [stream, destination] of [
+      [firebase.stdout, process.stdout],
+      [firebase.stderr, process.stderr],
+    ]) {
+      const monitor = failureMonitor((line) =>
+        rejectServiceExit(
+          Error(
+            `Functions failed to load: ${line}\nDiscovery budget: ${policy.discoverySeconds}s. See work/local-demo/firebase-emulators.log. Correct the reported source/dependency error, or increase ROAD_CLOSURE_DISCOVERY_TIMEOUT_SECONDS (30-600) if initialization is genuinely slow.`,
+          ),
+        ),
+      );
+      stream.setEncoding("utf8");
+      stream.on("data", (chunk) => {
+        destination.write(chunk);
+        log.write(chunk);
+        monitor.push(chunk);
+      });
+    }
+    firebase.once("close", () => log.end());
     firebase.once("error", rejectServiceExit);
     await Promise.race([
       serviceExit,
-      waitFor(
-        endpoint,
-        async (r) => Array.isArray((await r.json()).closures),
-        "Public closures function",
-      ),
+      waitForPublicSnapshot(endpoint, {
+        timeoutMs: policy.publicTimeoutMs,
+        probeTimeoutMs: policy.probeTimeoutMs,
+        shouldStop: () => stopping,
+        onProgress: console.log,
+      }),
     ]);
     await run(process.execPath, [
       join(root, "functions", "scripts", "manage.mjs"),
@@ -239,12 +317,13 @@ try {
     ]);
     await Promise.race([
       serviceExit,
-      waitFor(
-        endpoint,
-        async (r) => (await r.json()).closures.length === 3,
-        "Seeded public data",
-        15000,
-      ),
+      waitForPublicSnapshot(endpoint, {
+        timeoutMs: 60000,
+        probeTimeoutMs: policy.probeTimeoutMs,
+        expectedIds: ["local-demo-1", "local-demo-2", "local-demo-3"],
+        shouldStop: () => stopping,
+        onProgress: console.log,
+      }),
     ]);
     const vite = start(
       process.execPath,
@@ -263,7 +342,7 @@ try {
     vite.once("error", rejectServiceExit);
     await Promise.race([
       serviceExit,
-      waitFor(frontendUrl, async () => true, "Frontend", 15000),
+      waitFor(frontendUrl, async () => true, "Frontend", 60000),
     ]);
     console.log(
       `\nLOCAL DEMO READY: ${frontendUrl}\nPublic JSON: ${endpoint}\nEmulator UI: http://127.0.0.1:4000\n3 active demonstration closures; map key is optional and not configured.\nLocal admin: admin@example.test / Local-demo-only-123!\nKeep this terminal open. Press Ctrl+C to stop all demo services.\nData is temporary and is reseeded on the next launch. No Firebase login is needed.\n`,

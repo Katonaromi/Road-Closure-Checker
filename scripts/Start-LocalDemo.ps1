@@ -9,8 +9,8 @@ try {
         }
     }
     $version = & node --version
-    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v(22|24)\.') {
-        throw "Found Node $version. Node.js 24.13.0 is supported; use Node 22 or Node 24."
+    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v24\.') {
+        throw "Found Node $version. Node.js 24.13.0 is supported; use Node 24 to match the Functions package."
     }
     # Java prints its version to stderr; capture it without PS 5.1 NativeCommandError.
     $javaProcess = New-Object System.Diagnostics.Process
