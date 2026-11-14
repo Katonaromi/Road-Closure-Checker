@@ -6,7 +6,7 @@ Requirements, conflicts and architecture: [implementation plan](docs/IMPLEMENTAT
 
 ## One-command local demo on Windows (PR #1)
 
-Your **Node.js 24.13.0** (including npm) and **Java 26.0.1** are supported by the launcher; keep both on PATH. You do not need to downgrade either runtime. Node 22 and Java 21+ are also supported. Windows PowerShell 5.1 (included with Windows 10/11) is sufficient. Open a new terminal after installation and check `node --version`, `npm --version`, and `java -version`. No Firebase account, Google Maps key, Firebase CLI installation, paid service or manual `.env` setup is required for this local demo. The first launch needs internet access for npm packages and the official Firebase emulator downloads.
+Your **Node.js 24.13.0** (including npm) and **Java 26.0.1** are supported by the launcher; keep both on PATH. You do not need to downgrade either runtime. The Functions package now also targets Node 24; Java 21+ is supported. Windows PowerShell 5.1 (included with Windows 10/11) is sufficient. Open a new terminal after installation and check `node --version`, `npm --version`, and `java -version`. No Firebase account, Google Maps key, Firebase CLI installation, paid service or manual `.env` setup is required for this local demo. The first launch needs internet access for npm packages and the official Firebase emulator downloads.
 
 Get the PR branch once (Git for Windows is needed for these commands):
 
@@ -35,9 +35,21 @@ The text view shows **DEMO - King Fahd Road**, **DEMO - Prince Mohammed Road**, 
 
 For the administrator workflow, open **Administrator** and use the local-only account `admin@example.test` / `Local-demo-only-123!`. Pending records can be reviewed/approved; edits, close and removal use the same Firestore Rules and transactions as the application. These credentials exist only in the Auth Emulator. Emulator UI: **http://127.0.0.1:4000**.
 
+### Windows Functions discovery timeout
+
+The earlier release used Firebase's default **10-second function discovery deadline**. Slower first-run module/file loading can exceed that deadline even while the dashboard says “All emulators ready”. That dashboard message does not prove `publicClosures` loaded. A Node runtime mismatch warning by itself does not establish the cause of a discovery timeout.
+
+The launcher now uses pinned **firebase-tools 15.36.0**, **firebase-functions 7.4.0**, and compatible **firebase-admin 13.10.0**, with Functions targeting **Node 24**. It warms local runtime imports without database calls, checks the actual SDK function manifest before starting the emulators, and sets **`FUNCTIONS_DISCOVERY_TIMEOUT=120` (seconds)** for the CLI. Function discovery itself does not initialize an Admin app or load the Firestore client. Admin initialization happens lazily when an actual request needs the database. Local-only processes skip GCP metadata-server detection because the demo never needs a cloud account.
+
+Allow several minutes for a cold first run: packages, the updated emulator JAR/UI, antivirus scanning and Java startup can all take time. After the preflight check, public endpoint readiness has a **10-minute overall budget**, with progress messages every 15 seconds. The launcher requires a successful JSON response, then the three exact active demo record IDs, and a responding frontend before it prints **LOCAL DEMO READY**. HTTP 404/503, HTML from a dashboard, missing seed data, or a logged function-loading error cannot produce that message. A function-loading error stops this launch and is saved to **`work/local-demo/firebase-emulators.log`**.
+
+For exceptionally slow machines, before the normal startup command you may set `$env:ROAD_CLOSURE_DISCOVERY_TIMEOUT_SECONDS="180"`. Supported values are 30–600 seconds; the default 120 normally needs no manual configuration. This is a startup/discovery budget, not an increase to normal user request timeouts. An import/syntax/dependency error must be corrected, not hidden by an unlimited wait.
+
+If retrying after the old failed release, stop its terminal/emulators first and use a freshly extracted updated ZIP. The launcher installs the exact updated lockfiles; do not install a separate global Firebase CLI or edit `node_modules` by hand. If it still fails, the useful diagnostics are the complete launcher output, `work/local-demo/firebase-emulators.log`, and `firebase-debug.log` from the updated folder.
+
 Troubleshooting:
 
-- Missing prerequisites: ensure Node 24 (or 22), npm, and Java 21+ are on PATH, then reopen PowerShell. Node 24.13.0 and Java 26.0.1 are accepted. Java must be visible to `java -version`.
+- Missing prerequisites: ensure Node 24, npm, and Java 21+ are on PATH, then reopen PowerShell. Node 24.13.0 and Java 26.0.1 are accepted. Java must be visible to `java -version`.
 - Ports in use: stop a previous Vite/emulator/demo terminal before retrying. Ports checked are 4000, 4400, 4500, 5001, 5173, 8080, 9099 and 9150.
 - An interrupted/crashed launcher may leave `work/local-demo/launcher.lock`. After confirming its services have stopped and the ports are free, remove that file and rerun the command. Normal shutdown removes it automatically.
 - Network/download failure: the launcher prints the actual error and stops its services. Permit the official npm registry and Firebase emulator artifact source (`storage.googleapis.com`) on your network, then retry. It does not replace Firebase with a mock server.
@@ -51,7 +63,7 @@ Demo-specific browser checks: `npm run test:demo` (install Playwright Chromium f
 ## Windows prerequisites
 
 - Windows 10/11, Git for Windows, VS Code or another editor.
-- **Node.js 24.13.0** with npm works for the local demo; Node 22 is also supported. The deployed Functions runtime remains Node 22, independently of the local runtime. Verify `node --version` and `npm --version` in PowerShell.
+- **Node.js 24.13.0** with npm works for the local demo. Both the launcher and Functions package now target **Node 24**, avoiding the previous Node 22/24 fallback. Verify `node --version` and `npm --version` in PowerShell.
 - **Java 21 or newer** on PATH for Firestore Emulator; **Java 26.0.1 is accepted**. Verify `java -version`.
 - Chrome/Edge for desktop; Safari on the team's iPhone 13 Pro Max for actual GPS acceptance. Browser geolocation requires localhost or HTTPS; opening a PC's plain HTTP LAN address on an iPhone does not qualify.
 - Internet for npm, emulator/browser downloads and Google Maps. Production needs a Firebase project with Firestore, Email/Password Authentication, Functions access/billing, and a Google Cloud project with billing and Maps JavaScript API enabled.

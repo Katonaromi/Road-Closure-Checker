@@ -25,6 +25,7 @@ it("isolates configuration from production credentials and points all data at lo
     "demo-env",
   );
   expect(env.PATH).toBe("keep");
+  expect(env.METADATA_SERVER_DETECTION).toBe("none");
   expect(env.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
   expect(env.FIREBASE_TOKEN).toBeUndefined();
   expect(env.VITE_UNKNOWN).toBeUndefined();

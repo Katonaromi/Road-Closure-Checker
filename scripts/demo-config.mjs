@@ -28,6 +28,7 @@ export function demoEnvironment(parent, envDir) {
         "GCLOUD_PROJECT",
         "FIRESTORE_EMULATOR_HOST",
         "FIREBASE_AUTH_EMULATOR_HOST",
+        "METADATA_SERVER_DETECTION",
       ].includes(key.toUpperCase())
     )
       delete env[key];
@@ -40,6 +41,7 @@ export function demoEnvironment(parent, envDir) {
     FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
     FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
     ROAD_CLOSURE_ENV_DIR: envDir,
+    METADATA_SERVER_DETECTION: "none",
   };
 }
 export function dotenv() {
