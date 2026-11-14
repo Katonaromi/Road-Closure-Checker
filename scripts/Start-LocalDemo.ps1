@@ -1,16 +1,16 @@
 # Windows PowerShell 5.1+; changes no user/machine execution policy.
 [CmdletBinding()]
-param()
+param([switch]$SmokeTest)
 $ErrorActionPreference = 'Stop'
 try {
     foreach ($tool in @('node', 'npm.cmd', 'java')) {
         if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-            throw "Missing $tool. Install Node.js 22 LTS (includes npm) and Java JDK 21, add them to PATH, then open a new PowerShell window."
+            throw "Missing $tool. Install Node.js 24 (includes npm) and Java JDK 21 or newer, add them to PATH, then open a new PowerShell window."
         }
     }
     $version = & node --version
-    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v(22|23|24)\.') {
-        throw "Found Node $version. Use Node.js 22 LTS (Node 24 also supported for local development)."
+    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v(22|24)\.') {
+        throw "Found Node $version. Node.js 24.13.0 is supported; use Node 22 or Node 24."
     }
     # Java prints its version to stderr; capture it without PS 5.1 NativeCommandError.
     $javaProcess = New-Object System.Diagnostics.Process
@@ -32,7 +32,11 @@ try {
         throw 'Java JDK 21 or newer must be on PATH. Verify java -version in a new PowerShell window.'
     }
     $projectRoot = Split-Path -Parent $PSScriptRoot
-    & node (Join-Path $projectRoot 'scripts/local-demo.mjs')
+    if ($SmokeTest) {
+        & node (Join-Path $projectRoot 'scripts/local-demo.mjs') --smoke
+    } else {
+        & node (Join-Path $projectRoot 'scripts/local-demo.mjs')
+    }
     exit $LASTEXITCODE
 } catch {
     Write-Host "Local demo could not start: $_" -ForegroundColor Red

@@ -3,7 +3,7 @@ import { createServer } from "node:net";
 import { mkdir, readFile, writeFile, access, open } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   projectId,
   endpoint,
@@ -14,6 +14,7 @@ import {
 } from "./demo-config.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const work = join(root, "work", "local-demo");
+const smokeTest = process.argv.includes("--smoke");
 const envDir = join(work, "env");
 const children = new Set();
 let stopping = false;
@@ -98,7 +99,7 @@ async function freePort(port) {
     server.listen(port, "127.0.0.1", () => server.close(resolve));
   });
 }
-async function waitFor(url, check, label, timeout = 120000) {
+async function waitFor(url, check, label, timeout = 240000) {
   const until = Date.now() + timeout;
   while (Date.now() < until && !stopping) {
     try {
@@ -153,8 +154,8 @@ process.once("SIGTERM", () => {
   void shutdown(0);
 });
 try {
-  if (Number(process.versions.node.split(".")[0]) < 22)
-    throw Error("Install Node.js 22 LTS first.");
+  if (![22, 24].includes(Number(process.versions.node.split(".")[0])))
+    throw Error("Use Node.js 22 or 24. Node 24.13.0 is supported.");
   await mkdir(envDir, { recursive: true });
   env = demoEnvironment(process.env, envDir);
   env.FIREBASE_EMULATORS_PATH =
@@ -258,7 +259,12 @@ try {
     console.log(
       `\nLOCAL DEMO READY: ${frontendUrl}\nPublic JSON: ${endpoint}\nEmulator UI: http://127.0.0.1:4000\n3 active demonstration closures; map key is optional and not configured.\nLocal admin: admin@example.test / Local-demo-only-123!\nKeep this terminal open. Press Ctrl+C to stop all demo services.\nData is temporary and is reseeded on the next launch. No Firebase login is needed.\n`,
     );
-    await Promise.race([serviceExit, stopped]);
+    if (smokeTest)
+      await Promise.race([
+        serviceExit,
+        run(process.execPath, [join(root, "scripts", "demo-smoke.mjs")]),
+      ]);
+    else await Promise.race([serviceExit, stopped]);
   } finally {
     await shutdown(process.exitCode || 0);
     await unlink(lockPath).catch(() => {});
