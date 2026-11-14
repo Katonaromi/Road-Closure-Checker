@@ -231,3 +231,129 @@ test("leaving and reentering proximity replaces an undismissed alert instead of 
     page.getByRole("heading", { name: "Nearby: Rearm road" }),
   ).toHaveCount(1);
 });
+
+test("expiration removes records without another database request", async ({
+  page,
+}) => {
+  const now = Date.now();
+  let requests = 0;
+  await page.clock.install({ time: new Date(now) });
+  await page.route("**/api/test-closures", (r) => {
+    requests++;
+    return r.fulfill({
+      json: {
+        serverTime: now,
+        closures: [
+          {
+            id: "expire",
+            road: "Expiring road",
+            section: "East",
+            reason: "Work",
+            source: "Demo",
+            lat: 0,
+            lng: 0,
+            start: now - 1000,
+            end: now + 2000,
+            verifiedAt: now,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Expiring road", exact: true }),
+  ).toBeVisible();
+  const fetched = requests;
+  await page.clock.fastForward(2500);
+  await expect(
+    page.getByRole("heading", { name: "Expiring road", exact: true }),
+  ).toHaveCount(0);
+  expect(requests).toBe(fetched);
+});
+
+test("location expires and foreground exit stops the watch; return requests fresh data and a new fix", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let requests = 0;
+  await page.route("**/api/test-closures", (r) => {
+    requests++;
+    return r.fulfill({ json: { serverTime: Date.now(), closures: [] } });
+  });
+  await page.addInitScript(() => {
+    const state = {
+      starts: 0,
+      stops: 0,
+      success: null as null | ((p: unknown) => void),
+    };
+    Object.defineProperty(window, "locationFixture", { value: state });
+    Object.defineProperty(navigator, "geolocation", {
+      value: {
+        watchPosition(success: (p: unknown) => void) {
+          state.starts++;
+          state.success = success;
+          return state.starts;
+        },
+        clearWatch() {
+          state.stops++;
+          state.success = null;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Use my location", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Continue and request location" })
+    .click();
+  await page.evaluate(() => {
+    const f = (window as any).locationFixture;
+    f.success({
+      coords: { latitude: 0, longitude: 0, accuracy: 20 },
+      timestamp: Date.now(),
+    });
+  });
+  await expect(
+    page.getByText("Location available", { exact: true }),
+  ).toBeVisible();
+  await page.clock.fastForward(31000);
+  await expect(
+    page.getByText("Location unavailable — stale fix", { exact: true }),
+  ).toBeVisible();
+  const before = await page.evaluate(
+    () => (window as any).locationFixture.starts,
+  );
+  const fetched = requests;
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      value: true,
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(
+    page.getByText("Location suspended", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => (window as any).locationFixture.stops),
+  ).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      value: false,
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect
+    .poll(() => page.evaluate(() => (window as any).locationFixture.starts))
+    .toBeGreaterThan(before);
+  await expect.poll(() => requests).toBeGreaterThan(fetched);
+  await expect(
+    page.getByText("Location unavailable — waiting for an acceptable fix", {
+      exact: true,
+    }),
+  ).toBeVisible();
+});
