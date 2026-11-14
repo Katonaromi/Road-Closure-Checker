@@ -28,6 +28,7 @@ try {
     "--config",
     "playwright.live.config.ts",
   ]);
+  await check(["functions/scripts/restore-drill.mjs"]);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
