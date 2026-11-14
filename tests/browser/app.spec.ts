@@ -1,0 +1,155 @@
+import { test, expect } from "@playwright/test";
+test("configuration failures are explicit, manual browsing and admin remain accessible", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "A clearer view of road closures." }),
+  ).toBeVisible();
+  await expect(page.getByText("Map configuration needed")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry data" })).toBeVisible();
+  await expect(
+    page.getByText("Alerts disabled", { exact: false }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page
+    .getByRole("button", { name: "Use my location", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Location explanation" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Administrator", exact: true })
+    .click();
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+});
+test("textual active data, local alerts, suppression and backend privacy", async ({
+  page,
+  context,
+}) => {
+  const now = Date.now();
+  const item = {
+    id: "fixture-one",
+    road: "Test road",
+    section: "Northbound",
+    reason: "Works",
+    source: "Demo fixture",
+    lat: 26.4207,
+    lng: 50.0888,
+    start: now - 1000,
+    end: now + 3600000,
+    verifiedAt: now,
+  };
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/test-closures"))
+      requests.push(r.url() + (r.postData() || ""));
+  });
+  await page.route("**/api/test-closures", (r) =>
+    r.fulfill({ json: { closures: [item], serverTime: Date.now() } }),
+  );
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({
+    latitude: 26.4207,
+    longitude: 50.0888,
+    accuracy: 20,
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Test road", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Demo fixture", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Saudi time/).first()).toBeVisible();
+  await page
+    .getByRole("button", { name: "Enable proximity alerts", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Continue and request location" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Nearby: Test road" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await context.setGeolocation({
+    latitude: 26.42071,
+    longitude: 50.0888,
+    accuracy: 20,
+  });
+  await expect(
+    page.getByRole("heading", { name: "Nearby: Test road" }),
+  ).toHaveCount(0);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(
+    requests.every((r) => r === "http://127.0.0.1:5173/api/test-closures"),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter((k) => /location|position|gps/i.test(k)),
+    ),
+  ).toEqual([]);
+  await page
+    .getByRole("button", { name: "Disable location", exact: true })
+    .click();
+  await expect(
+    page.getByText("Location disabled", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Alerts disabled", { exact: false }),
+  ).toBeVisible();
+});
+test("database read failure clears textual records and retries successfully", async ({
+  page,
+}) => {
+  let failed = false;
+  const now = Date.now();
+  await page.route("**/api/test-closures", (r) =>
+    failed
+      ? r.fulfill({ status: 503, json: { error: "Unavailable" } })
+      : r.fulfill({
+          json: {
+            serverTime: Date.now(),
+            closures: [
+              {
+                id: "fixture",
+                road: "Recovery road",
+                section: "East",
+                reason: "Work",
+                source: "Demo",
+                lat: 0,
+                lng: 0,
+                start: now - 1000,
+                end: now + 3600000,
+                verifiedAt: now,
+              },
+            ],
+          },
+        }),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Recovery road", exact: true }),
+  ).toBeVisible();
+  failed = true;
+  await page
+    .getByRole("button", { name: "Refresh closures", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "Retry data" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Recovery road", exact: true }),
+  ).toHaveCount(0);
+  failed = false;
+  await page.getByRole("button", { name: "Retry data" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recovery road", exact: true }),
+  ).toBeVisible();
+});

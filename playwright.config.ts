@@ -1,0 +1,28 @@
+import { defineConfig } from "@playwright/test";
+export default defineConfig({
+  testDir: "tests/browser",
+  use: {
+    baseURL: "http://127.0.0.1:5173",
+    headless: true,
+    launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
+  },
+  webServer: {
+    command: "npm run dev -- --port 5173",
+    env: {
+      VITE_PUBLIC_CLOSURES_URL: "http://127.0.0.1:5173/api/test-closures",
+    },
+    url: "http://127.0.0.1:5173",
+    reuseExistingServer: !process.env.CI,
+  },
+  projects: [
+    { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
+    {
+      name: "iphone-layout",
+      use: {
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+  ],
+});
