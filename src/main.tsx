@@ -17,7 +17,8 @@ function App() {
     [notice, setNotice] = useState<"location" | "alerts" | null>(null),
     [now, setNow] = useState(Date.now()),
     [selected, setSelected] = useState(""),
-    [admin, setAdmin] = useState(false);
+    [admin, setAdmin] = useState(false),
+    [adminOpened, setAdminOpened] = useState(false);
   const seen = useRef(new Set<string>());
   const [notifications, setNotifications] = useState<
     ReturnType<typeof evaluate>
@@ -51,7 +52,12 @@ function App() {
       !!feed.error,
       seen.current,
     );
-    if (next.length) setNotifications((n) => [...n, ...next]);
+    if (next.length)
+      setNotifications((n) => {
+        const updated = new Map(n.map((alert) => [alert.closure.id, alert]));
+        for (const alert of next) updated.set(alert.closure.id, alert);
+        return [...updated.values()];
+      });
   }, [now, feed.data, feed.received, fix, alerts, foreground, feed.error]);
   const liveNotifications = notifications.filter((n) =>
     active.some((c) => c.id === n.closure.id),
@@ -65,7 +71,12 @@ function App() {
             Road Closure Checker<small>Know what lies ahead</small>
           </span>
         </div>
-        <button onClick={() => setAdmin(!admin)}>
+        <button
+          onClick={() => {
+            setAdminOpened(true);
+            setAdmin(!admin);
+          }}
+        >
           {admin ? "Public map" : "Administrator"}
         </button>
       </header>
@@ -261,10 +272,12 @@ function App() {
             ))}
           </div>
         </section>
-        {admin && (
-          <Suspense fallback={<p>Loading administrator workspace…</p>}>
-            <AdminPanel />
-          </Suspense>
+        {adminOpened && (
+          <div hidden={!admin}>
+            <Suspense fallback={<p>Loading administrator workspace…</p>}>
+              <AdminPanel />
+            </Suspense>
+          </div>
         )}
         <footer>
           University software engineering prototype · Foreground alerts only ·

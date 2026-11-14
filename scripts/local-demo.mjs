@@ -72,6 +72,10 @@ async function install(dir, label) {
   try {
     installed = (await readFile(stamp, "utf8")) === hash;
     await access(join(dir, "node_modules", ".package-lock.json"));
+    for (const file of label === "frontend"
+      ? ["vite/bin/vite.js", "firebase-tools/lib/bin/firebase.js"]
+      : ["typescript/bin/tsc", "firebase-admin/lib/app/index.js"])
+      await access(join(dir, "node_modules", file));
   } catch {
     installed = false;
   }
@@ -80,10 +84,14 @@ async function install(dir, label) {
     `Installing locked ${label} dependencies (first run or changed lockfile)...`,
   );
   // Static arguments only; Windows needs cmd.exe to execute npm.cmd.
-  await run(process.platform === "win32" ? "npm.cmd" : "npm", ["ci"], {
-    cwd: dir,
-    shell: process.platform === "win32",
-  });
+  await run(
+    process.platform === "win32" ? "npm.cmd" : "npm",
+    ["ci", "--include=dev"],
+    {
+      cwd: dir,
+      shell: process.platform === "win32",
+    },
+  );
   await writeFile(stamp, hash);
 }
 async function freePort(port) {
@@ -166,6 +174,7 @@ try {
   env.npm_config_cache =
     process.env.ROAD_CLOSURE_NPM_CACHE || join(work, "npm-cache");
   env.CI = "true";
+  env.NODE_ENV = "development";
   // Each launch owns this lock; a crash can be recovered by removing it after checking ports.
   const lockPath = join(work, "launcher.lock");
   let lock;

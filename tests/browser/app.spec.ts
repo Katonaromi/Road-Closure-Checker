@@ -153,3 +153,81 @@ test("database read failure clears textual records and retries successfully", as
     page.getByRole("heading", { name: "Recovery road", exact: true }),
   ).toBeVisible();
 });
+
+test("administrator draft survives public view navigation", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Administrator", exact: true })
+    .click();
+  await page.getByLabel("Email", { exact: true }).fill("draft@example.test");
+  await page.getByRole("button", { name: "Public map", exact: true }).click();
+  await expect(page.getByLabel("Email", { exact: true })).not.toBeVisible();
+  await page
+    .getByRole("button", { name: "Administrator", exact: true })
+    .click();
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(
+    "draft@example.test",
+  );
+});
+
+test("leaving and reentering proximity replaces an undismissed alert instead of duplicating it", async ({
+  page,
+  context,
+}) => {
+  const now = Date.now();
+  await page.route("**/api/test-closures", (r) =>
+    r.fulfill({
+      json: {
+        serverTime: Date.now(),
+        closures: [
+          {
+            id: "rearm",
+            road: "Rearm road",
+            section: "North",
+            reason: "Work",
+            source: "Demo",
+            lat: 26.4207,
+            lng: 50.0888,
+            start: now - 1000,
+            end: now + 3600000,
+            verifiedAt: now,
+          },
+        ],
+      },
+    }),
+  );
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({
+    latitude: 26.4207,
+    longitude: 50.0888,
+    accuracy: 20,
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Enable proximity alerts", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Continue and request location" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Nearby: Rearm road" }),
+  ).toHaveCount(1);
+  await context.setGeolocation({
+    latitude: 26.4407,
+    longitude: 50.0888,
+    accuracy: 20,
+  });
+  // Wait for the watch callback; marker/status can remain valid outside the radius.
+  await page.waitForTimeout(400);
+  await context.setGeolocation({
+    latitude: 26.4207,
+    longitude: 50.0888,
+    accuracy: 20,
+  });
+  await page.waitForTimeout(400);
+  await expect(
+    page.getByRole("heading", { name: "Nearby: Rearm road" }),
+  ).toHaveCount(1);
+});

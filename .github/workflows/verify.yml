@@ -1,7 +1,7 @@
 name: Verify application and local demo
 on:
   push:
-    branches: [feat/road-closure-checker-app, main]
+    branches: [main]
   pull_request:
     branches: [main]
 permissions:
@@ -36,6 +36,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm --prefix functions run build
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:rules
       - name: Real local demo smoke test (Windows PowerShell 5.1)
         if: runner.os == 'Windows'
@@ -44,7 +45,6 @@ jobs:
       - name: Real local demo smoke test (Linux)
         if: runner.os == 'Linux'
         run: npm run demo -- --smoke
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run test:demo
       - uses: actions/upload-artifact@v4

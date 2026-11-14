@@ -30,7 +30,7 @@ export async function write(op: Operation) {
   if (!navigator.onLine)
     throw new Error("Offline: changes are not queued. Retry when connected.");
   const user = auth.currentUser;
-  if (!user || (await user.getIdTokenResult()).claims.admin !== true)
+  if (!user || (await deadline(user.getIdTokenResult())).claims.admin !== true)
     throw new Error("Administrator sign-in required.");
   return deadline(
     runTransaction(

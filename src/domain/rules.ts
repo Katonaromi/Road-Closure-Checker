@@ -1,3 +1,4 @@
+import { validTime } from "./time";
 export type Input = {
   road: string;
   section: string;
@@ -43,7 +44,8 @@ export function validate(x: Input) {
     if (!Number.isFinite(x[k]) || Math.abs(x[k]) > max)
       errors[k] = `Enter a number between -${max} and ${max}`;
   for (const k of ["start", "end"] as const)
-    if (!Number.isFinite(x[k])) errors[k] = "Enter a valid date and time";
+    if (!validTime(x[k]))
+      errors[k] = "Enter a valid date and time (years 0001–9999)";
   if (x.end <= x.start) errors.end = "End must be later than start";
   return errors;
 }

@@ -1,3 +1,4 @@
+import { parseSaudiInput, saudiInput } from "../domain/time";
 import { useEffect, useRef, useState } from "react";
 import {
   onIdTokenChanged,
@@ -18,9 +19,6 @@ const blank = {
   end: "",
 };
 type Form = typeof blank;
-function fromDate(n: number) {
-  return new Date(n + 3 * 3600000).toISOString().slice(0, 16);
-}
 export function AdminPanel() {
   const [admin, setAdmin] = useState(false),
     [signed, setSigned] = useState(false),
@@ -134,8 +132,8 @@ export function AdminPanel() {
       source: form.source,
       lat: form.lat.trim() ? Number(form.lat) : NaN,
       lng: form.lng.trim() ? Number(form.lng) : NaN,
-      start: Date.parse(form.start + "+03:00"),
-      end: Date.parse(form.end + "+03:00"),
+      start: parseSaudiInput(form.start),
+      end: parseSaudiInput(form.end),
     };
     const e = validate(input);
     setErrors(e);
@@ -332,8 +330,8 @@ export function AdminPanel() {
                           source: c.source,
                           lat: String(c.lat),
                           lng: String(c.lng),
-                          start: fromDate(c.start),
-                          end: fromDate(c.end),
+                          start: saudiInput(c.start),
+                          end: saudiInput(c.end),
                         });
                       }}
                     >
