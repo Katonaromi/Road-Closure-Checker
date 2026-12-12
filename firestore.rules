@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function admin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    function text(value, maximum) {
+      return value is string && value.size() > 0 && value.size() <= maximum
+        && value.matches('^\\S([\\s\\S]*\\S)?$');
+    }
+
+    // Exact schema excludes live positions and arbitrary injected metadata.
+    function valid(d) {
+      return d.keys().hasOnly([
+          'road', 'section', 'reason', 'source', 'lat', 'lng', 'start', 'end',
+          'status', 'deleted', 'creator', 'createdAt', 'modifiedAt', 'reviewer',
+          'reviewReason', 'verifiedAt', 'version', 'lastOperation', 'action'
+        ])
+        && text(d.road, 100) && text(d.section, 150)
+        && text(d.reason, 500) && text(d.source, 250)
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.start is timestamp && d.end is timestamp && d.end > d.start
+        && d.deleted is bool && d.version is int
+        && d.modifiedAt == request.time
+        && d.lastOperation is string && d.lastOperation.size() > 0;
+    }
+
+    // A NEW receipt must be atomically created by this change, never reused.
+    function audited(id, d) {
+      let path = /databases/$(database)/documents/audit/$(d.lastOperation);
+      let a = getAfter(path).data;
+      return !exists(path) && a.closureId == id && a.action == d.action
+        && a.actor == request.auth.uid && a.at == request.time
+        && a.version == d.version;
+    }
+
+    match /closures/{id} {
+      // Public reads use the server's explicit time-filtered field projection.
+      allow read: if admin();
+      allow create: if admin() && valid(request.resource.data)
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.deleted == false
+        && request.resource.data.creator == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.version == 1
+        && request.resource.data.action == 'create'
+        && request.resource.data.reviewer == ''
+        && request.resource.data.reviewReason == ''
+        && request.resource.data.verifiedAt == null
+        && audited(id, request.resource.data);
+
+      function transition(n, o) {
+        let editable = [
+          'road', 'section', 'reason', 'source', 'lat', 'lng', 'start', 'end',
+          'status', 'reviewer', 'reviewReason', 'verifiedAt',
+          'modifiedAt', 'version', 'lastOperation', 'action'
+        ];
+        let common = ['modifiedAt', 'version', 'lastOperation', 'action'];
+        let review = common.concat(['status', 'reviewer', 'verifiedAt', 'reviewReason']);
+        return (
+          n.action == 'edit' && o.status in ['Pending', 'Rejected', 'Approved']
+          && n.status == 'Pending' && n.reviewer == ''
+          && n.reviewReason == '' && n.verifiedAt == null
+          && n.diff(o).affectedKeys().hasOnly(editable)
+        ) || (
+          n.action == 'approve' && o.status == 'Pending' && n.status == 'Approved'
+          && n.end > request.time && n.reviewer == request.auth.uid
+          && n.verifiedAt == request.time && n.reviewReason == ''
+          && n.diff(o).affectedKeys().hasOnly(review)
+        ) || (
+          n.action == 'reject' && o.status == 'Pending' && n.status == 'Rejected'
+          && text(n.reviewReason, 500) && n.reviewer == request.auth.uid
+          && n.verifiedAt == request.time
+          && n.diff(o).affectedKeys().hasOnly(review)
+        ) || (
+          n.action == 'close' && o.status == 'Approved' && n.status == 'Closed'
+          && n.diff(o).affectedKeys().hasOnly(common.concat(['status']))
+        ) || (
+          n.action == 'delete' && n.deleted == true
+          && n.diff(o).affectedKeys().hasOnly(common.concat(['deleted']))
+        );
+      }
+
+      allow update: if admin() && valid(request.resource.data)
+        && !resource.data.deleted
+        && request.resource.data.version == resource.data.version + 1
+        && transition(request.resource.data, resource.data)
+        && audited(id, request.resource.data);
+      allow delete: if false;
+    }
+
+    match /audit/{operationId} {
+      allow read: if admin();
+      function receiptMatches() {
+        let a = request.resource.data;
+        let closure = getAfter(/databases/$(database)/documents/closures/$(a.closureId)).data;
+        return a.keys().hasOnly(['closureId', 'action', 'actor', 'at', 'version'])
+          && a.actor == request.auth.uid && a.at == request.time
+          && closure.lastOperation == operationId
+          && closure.version == a.version && closure.action == a.action;
+      }
+      allow create: if admin() && receiptMatches();
+      allow update, delete: if false;
+    }
+  }
+}
