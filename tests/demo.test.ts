@@ -4,11 +4,14 @@ import {
   demoEnvironment,
   dotenv,
   endpoint,
+  reportEndpoint,
 } from "../scripts/demo-config.mjs";
 import {
   assertLocalDemo,
   demoRecords,
+  demoReports,
 } from "../functions/scripts/demo-seed.mjs";
+import { REPORT_THRESHOLD } from "../functions/src/reports";
 import { active, validate } from "../src/domain/rules";
 it("isolates configuration from production credentials and points all data at loopback emulators", () => {
   const env = demoEnvironment(
@@ -33,6 +36,8 @@ it("isolates configuration from production credentials and points all data at lo
   expect(env.google_application_credentials).toBeUndefined();
   expect(env.VITE_FIREBASE_PROJECT_ID).toBe("demo-road-closure");
   expect(env.VITE_PUBLIC_CLOSURES_URL).toBe(endpoint);
+  expect(env.VITE_REPORTS_URL).toBe(reportEndpoint);
+  expect(reportEndpoint).toMatch(/^http:\/\/127\.0\.0\.1:5001\//);
   expect(env.VITE_GOOGLE_MAPS_API_KEY).toBe("");
   expect(dotenv()).toContain("VITE_LOCAL_DEMO=true");
   expect(Object.entries(demoVariables()).every(([k, v]) => env[k] === v)).toBe(
@@ -54,7 +59,15 @@ it("seeds six valid and clearly fictional records with exactly three active and 
   const records = demoRecords(now, "admin");
   expect(records).toHaveLength(6);
   expect(new Set(records.map((c) => c.id)).size).toBe(6);
-  expect(records.filter((c) => active(c, now))).toHaveLength(3);
+  expect(records.filter((c) => active(c))).toHaveLength(3);
+  expect(records.map((c) => c.status).sort()).toEqual([
+    "Approved",
+    "Approved",
+    "Approved",
+    "Closed",
+    "Pending",
+    "Rejected",
+  ]);
   for (const record of records) {
     expect(validate(record)).toEqual({});
     expect(record.road).toMatch(/^DEMO - /);
@@ -63,4 +76,10 @@ it("seeds six valid and clearly fictional records with exactly three active and 
   expect(demoRecords(now + 1000, "admin").map((c) => c.id)).toEqual(
     records.map((c) => c.id),
   );
+});
+it("seeds fictional driver reports with exactly one road at the threshold", () => {
+  const reports = demoReports();
+  expect(reports.filter((r) => r.count >= REPORT_THRESHOLD)).toHaveLength(1);
+  expect(reports.filter((r) => r.count < REPORT_THRESHOLD)).toHaveLength(1);
+  for (const r of reports) expect(r.road).toMatch(/^DEMO - /);
 });

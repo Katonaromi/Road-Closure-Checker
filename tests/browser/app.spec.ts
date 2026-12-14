@@ -45,8 +45,6 @@ test("textual active data, local alerts, suppression and backend privacy", async
     source: "Demo fixture",
     lat: 26.4207,
     lng: 50.0888,
-    start: now - 1000,
-    end: now + 3600000,
     verifiedAt: now,
   };
   const requests: string[] = [];
@@ -127,8 +125,6 @@ test("database read failure clears textual records and retries successfully", as
                 source: "Demo",
                 lat: 0,
                 lng: 0,
-                start: now - 1000,
-                end: now + 3600000,
                 verifiedAt: now,
               },
             ],
@@ -190,8 +186,6 @@ test("leaving and reentering proximity replaces an undismissed alert instead of 
             source: "Demo",
             lat: 26.4207,
             lng: 50.0888,
-            start: now - 1000,
-            end: now + 3600000,
             verifiedAt: now,
           },
         ],
@@ -232,7 +226,7 @@ test("leaving and reentering proximity replaces an undismissed alert instead of 
   ).toHaveCount(1);
 });
 
-test("expiration removes records without another database request", async ({
+test("closures have no end date and stay listed until removed", async ({
   page,
 }) => {
   const now = Date.now();
@@ -245,15 +239,13 @@ test("expiration removes records without another database request", async ({
         serverTime: now,
         closures: [
           {
-            id: "expire",
-            road: "Expiring road",
+            id: "stay",
+            road: "Long road",
             section: "East",
             reason: "Work",
             source: "Demo",
             lat: 0,
             lng: 0,
-            start: now - 1000,
-            end: now + 2000,
             verifiedAt: now,
           },
         ],
@@ -262,14 +254,42 @@ test("expiration removes records without another database request", async ({
   });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Expiring road", exact: true }),
+    page.getByRole("heading", { name: "Long road", exact: true }),
   ).toBeVisible();
+  await expect(page.getByText(/Starts|Ends/)).toHaveCount(0);
   const fetched = requests;
-  await page.clock.fastForward(2500);
+  await page.clock.fastForward(30000);
   await expect(
-    page.getByRole("heading", { name: "Expiring road", exact: true }),
-  ).toHaveCount(0);
-  expect(requests).toBe(fetched);
+    page.getByRole("heading", { name: "Long road", exact: true }),
+  ).toBeVisible();
+  expect(requests).toBeGreaterThanOrEqual(fetched);
+});
+
+test("drivers report a closed road and see the threshold progress", async ({
+  page,
+}) => {
+  const bodies: unknown[] = [];
+  await page.route("**/api/test-closures", (r) =>
+    r.fulfill({ json: { serverTime: Date.now(), closures: [] } }),
+  );
+  await page.route("**/api/test-reports", (r) => {
+    bodies.push(r.request().postDataJSON());
+    const count = bodies.length;
+    return r.fulfill({ json: { count, threshold: 3, forwarded: count >= 3 } });
+  });
+  await page.goto("/");
+  const box = page.getByRole("region", { name: "Report a closed road" });
+  await box.getByRole("button", { name: "Report a closed road" }).click();
+  for (let i = 1; i <= 3; i++) {
+    await box.getByLabel("Road name").fill("Test Road");
+    await box.getByLabel("Section / direction").fill("North");
+    await box.getByRole("button", { name: "Send report" }).click();
+    if (i < 3) await expect(box.getByText(`${i} of 3 reports`)).toBeVisible();
+  }
+  await expect(
+    box.getByText(/sent to the administrators for review/),
+  ).toBeVisible();
+  expect(bodies[0]).toEqual({ road: "Test Road", section: "North", note: "" });
 });
 
 test("location expires and foreground exit stops the watch; return requests fresh data and a new fix", async ({

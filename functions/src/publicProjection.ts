@@ -5,25 +5,13 @@ export interface StoredPublicFields {
   source: string;
   lat: number;
   lng: number;
-  start: { toMillis(): number };
-  end: { toMillis(): number };
   verifiedAt: { toMillis(): number } | null;
   status: string;
   deleted: boolean;
 }
-export function publicProjection(
-  id: string,
-  d: StoredPublicFields,
-  now: number,
-) {
-  if (
-    d.status !== "Approved" ||
-    d.deleted ||
-    d.start.toMillis() > now ||
-    d.end.toMillis() <= now ||
-    !d.verifiedAt
-  )
-    return null;
+/** Approved, not removed and reviewed: active until an administrator closes or removes it. */
+export function publicProjection(id: string, d: StoredPublicFields) {
+  if (d.status !== "Approved" || d.deleted || !d.verifiedAt) return null;
   return {
     id,
     road: d.road,
@@ -32,8 +20,6 @@ export function publicProjection(
     source: d.source,
     lat: d.lat,
     lng: d.lng,
-    start: d.start.toMillis(),
-    end: d.end.toMillis(),
     verifiedAt: d.verifiedAt.toMillis(),
   };
 }

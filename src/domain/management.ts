@@ -10,15 +10,12 @@ export function cleanInput(x: Input): Input {
     source: x.source.trim(),
     lat: x.lat,
     lng: x.lng,
-    start: x.start,
-    end: x.end,
   };
 }
 export function actionError(
-  record: Pick<Closure, "status" | "deleted" | "end">,
+  record: Pick<Closure, "status" | "deleted">,
   action: Action,
   reason: string | undefined,
-  now: number,
 ): string | null {
   if (record.deleted) return "This record was removed. Reload records.";
   if (
@@ -31,8 +28,6 @@ export function actionError(
     record.status !== "Pending"
   )
     return "Only Pending records can be reviewed. Reload records.";
-  if (action === "approve" && record.end <= now)
-    return "An expired record cannot be approved. Edit its time window first.";
   if (
     action === "reject" &&
     (!reason?.trim() || [...reason.trim()].length > 500)

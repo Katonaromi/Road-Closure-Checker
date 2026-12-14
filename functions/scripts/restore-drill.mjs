@@ -35,15 +35,22 @@ manage("export", backup);
 await clear();
 const began = performance.now();
 manage("restore", backup);
-const [closures, audit] = await Promise.all([
+const [closures, audit, groups, reports] = await Promise.all([
   db.collection("closures").get(),
   db.collection("audit").get(),
+  db.collection("reportGroups").get(),
+  db.collection("reports").get(),
 ]);
-if (closures.size !== 50 || audit.size !== 50)
+if (
+  closures.size !== 50 ||
+  audit.size !== 50 ||
+  groups.size !== 5 ||
+  reports.size !== 10
+)
   throw Error("Restore count mismatch");
 if (performance.now() - began >= 3600000)
   throw Error("Restore exceeded one hour");
 console.log(
-  `REL-03: restored exactly 50 records and 50 audit receipts into an empty emulator; IDs, states, fields and nanosecond timestamps verified by restore. Duration ${Math.round(performance.now() - began)}ms.`,
+  `REL-03: restored exactly 50 records, 50 audit receipts, 5 report groups and 10 driver reports into an empty emulator; IDs, states, fields and nanosecond timestamps verified by restore. Duration ${Math.round(performance.now() - began)}ms.`,
 );
 await db.terminate();

@@ -18,8 +18,6 @@ const publicKeys = [
   "source",
   "lat",
   "lng",
-  "start",
-  "end",
   "verifiedAt",
 ];
 export function validSnapshot(data, expectedIds) {
@@ -43,9 +41,7 @@ export function validSnapshot(data, expectedIds) {
         Math.abs(c.lat) <= 90 &&
         Number.isFinite(c.lng) &&
         Math.abs(c.lng) <= 180 &&
-        [c.start, c.end, c.verifiedAt].every(Number.isFinite) &&
-        c.start <= data.serverTime &&
-        data.serverTime < c.end,
+        Number.isFinite(c.verifiedAt),
     )
   )
     return false;

@@ -9,14 +9,19 @@ import {
 } from "firebase/firestore";
 const endpoint =
   "http://127.0.0.1:5001/demo-road-closure/us-central1/publicClosures";
+const reportsUrl =
+  "http://127.0.0.1:5001/demo-road-closure/us-central1/submitReport";
 vi.stubEnv("VITE_FIREBASE_API_KEY", "demo-key");
 vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "demo-road-closure");
 vi.stubEnv("VITE_USE_EMULATORS", "true");
 vi.stubEnv("VITE_PUBLIC_CLOSURES_URL", endpoint);
+vi.stubEnv("VITE_REPORTS_URL", reportsUrl);
 vi.stubGlobal("navigator", { onLine: true });
 const { auth, db } = await import("../../src/services/firebase");
 const { write, listAdmin } = await import("../../src/services/closures");
 const { fetchPublic } = await import("../../src/services/publicFeed");
+const { sendReport, listReportGroups, resolveReportGroup } =
+  await import("../../src/services/reports");
 beforeAll(async () => {
   expect(process.env.GCLOUD_PROJECT).toBe("demo-road-closure");
 });
@@ -40,8 +45,6 @@ it("real endpoint returns exactly three seeded active closures and strips all pr
         "source",
         "lat",
         "lng",
-        "start",
-        "end",
         "verifiedAt",
       ].sort(),
     );
@@ -65,8 +68,6 @@ it("real administrator transactions create, retry, review, edit, reject stale ve
     source: "Integration test fixture",
     lat: 26.4,
     lng: 50.1,
-    start: Date.now() - 60000,
-    end: Date.now() + 3600000,
   };
   const create = {
     id: operationId,
@@ -109,4 +110,46 @@ it("real administrator transactions create, retry, review, edit, reject stale ve
   });
   await signOut(auth);
   await expect(getDoc(doc(db, "closures", id))).rejects.toThrow();
+});
+
+it("real report function groups anonymous reports by road and forwards them at the threshold", async () => {
+  const road = `DEMO - Report test ${crypto.randomUUID().slice(0, 8)}`;
+  const first = await sendReport({ road, section: "North", note: "" });
+  expect(first).toEqual({ count: 1, threshold: 3, forwarded: false });
+  await sendReport({
+    road: ` ${road.toUpperCase()} `,
+    section: "South",
+    note: "",
+  });
+  const third = await sendReport({ road, section: "North", note: "Barrier" });
+  expect(third).toEqual({ count: 3, threshold: 3, forwarded: true });
+  const bad = await fetch(reportsUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ road: "", section: "x", lat: 1 }),
+  });
+  expect(bad.status).toBe(400);
+  expect((await fetch(reportsUrl)).status).toBe(405);
+  await expect(getDocs(collection(db, "reports"))).rejects.toThrow();
+  await signInWithEmailAndPassword(
+    auth,
+    "admin@example.test",
+    "Local-demo-only-123!",
+  );
+  const group = (await listReportGroups()).find((g) => g.road === road)!;
+  expect(group).toMatchObject({ count: 3, status: "Open" });
+  expect(group.sections.sort()).toEqual(["North", "South"]);
+  expect(group.reachedAt).toBeTypeOf("number");
+  await resolveReportGroup(group.id, "Handled", "closure-from-reports");
+  expect(
+    (await listReportGroups()).find((g) => g.id === group.id),
+  ).toMatchObject({
+    status: "Handled",
+    closureId: "closure-from-reports",
+  });
+  // A new report after handling starts a new count for the road.
+  expect((await sendReport({ road, section: "North", note: "" })).count).toBe(
+    1,
+  );
+  await signOut(auth);
 });

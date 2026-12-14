@@ -14,8 +14,6 @@ const record = {
   source: "Fictional",
   lat: 0,
   lng: 0,
-  start: 0,
-  end: 2000,
   verifiedAt: 500,
 };
 const data = { serverTime: 1000, closures: [record] };
@@ -62,7 +60,8 @@ it("requires valid active public payloads and the exact seeded IDs, never an emu
     {},
     { closures: [] },
     { serverTime: 1000, closures: [{}, {}, {}] },
-    { ...data, closures: [{ ...record, end: 1000 }] },
+    { ...data, closures: [{ ...record, end: 2000 }] },
+    { ...data, closures: [{ ...record, verifiedAt: null }] },
     { ...data, closures: [{ ...record, creator: "private" }] },
   ])
     expect(validSnapshot(bad, ["local-demo-1"])).toBe(false);

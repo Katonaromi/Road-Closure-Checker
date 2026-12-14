@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { useFeed } from "./services/useFeed";
 import { useLocation } from "./services/useLocation";
 import { evaluate, saudi, acceptableFix } from "./domain/rules";
+import { ReportForm } from "./components/ReportForm";
 import "./style.css";
 const MapPanel = lazy(() =>
   import("./components/MapPanel").then((m) => ({ default: m.MapPanel })),
@@ -25,9 +26,8 @@ function App() {
   >([]);
   const feed = useFeed(foreground),
     gps = useLocation(location, foreground);
-  const active = feed.data.filter(
-    (c) => c.start <= now + feed.offset && now + feed.offset < c.end,
-  );
+  // The public feed only contains Approved, not removed closures.
+  const active = feed.data;
   const fix = acceptableFix(gps.fix, now) ? gps.fix : null;
   useEffect(() => {
     const v = () => {
@@ -246,10 +246,6 @@ function App() {
                 </p>
                 <p>{c.reason}</p>
                 <dl>
-                  <dt>Starts</dt>
-                  <dd>{saudi(c.start)}</dd>
-                  <dt>Ends</dt>
-                  <dd>{saudi(c.end)}</dd>
                   <dt>Source</dt>
                   <dd>{c.source}</dd>
                   <dt>Last verified</dt>
@@ -272,6 +268,7 @@ function App() {
             ))}
           </div>
         </section>
+        <ReportForm />
         {adminOpened && (
           <div hidden={!admin}>
             <Suspense fallback={<p>Loading administrator workspace…</p>}>
@@ -281,7 +278,7 @@ function App() {
         )}
         <footer>
           University software engineering prototype · Foreground alerts only ·
-          No route guidance
+          Closures stay active until an administrator closes them
         </footer>
       </main>
     </>

@@ -8,8 +8,6 @@ const record = {
   source: "Demo",
   lat: 0,
   lng: 0,
-  start: t(100),
-  end: t(200),
   verifiedAt: t(100),
   status: "Approved",
   deleted: false,
@@ -17,8 +15,8 @@ const record = {
   reviewReason: "secret-note",
   lastOperation: "secret-operation",
 };
-it("public payload strictly allowlists fields and uses server-time boundaries", () => {
-  const result = publicProjection("id", record, 100);
+it("public payload strictly allowlists fields of approved, reviewed records", () => {
+  const result = publicProjection("id", record);
   expect(Object.keys(result!).sort()).toEqual(
     [
       "id",
@@ -28,15 +26,12 @@ it("public payload strictly allowlists fields and uses server-time boundaries", 
       "source",
       "lat",
       "lng",
-      "start",
-      "end",
       "verifiedAt",
     ].sort(),
   );
   expect(JSON.stringify(result)).not.toContain("secret");
-  expect(publicProjection("id", record, 99)).toBeNull();
-  expect(publicProjection("id", record, 200)).toBeNull();
   for (const status of ["Pending", "Rejected", "Closed"])
-    expect(publicProjection("id", { ...record, status }, 150)).toBeNull();
-  expect(publicProjection("id", { ...record, deleted: true }, 150)).toBeNull();
+    expect(publicProjection("id", { ...record, status })).toBeNull();
+  expect(publicProjection("id", { ...record, deleted: true })).toBeNull();
+  expect(publicProjection("id", { ...record, verifiedAt: null })).toBeNull();
 });

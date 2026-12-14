@@ -22,7 +22,7 @@ Collections: `closures/{id}` holds input, status, creator/reviewer, timestamps, 
 | FR-01         | MapPanel                                      | anonymous pan/zoom desktop and phone manual                              |
 | FR-02         | publication domain, public endpoint           | state/time boundary unit tests; only active records                      |
 | FR-03         | ClosureCard, public projection                | required details Saudi time; no identities/notes                         |
-| FR-04         | public feed hook                              | 60s refresh, foreground refresh, 1s expiration tick                      |
+| FR-04         | public feed hook                              | 60s refresh, foreground refresh (closures have no end date since 14 Dec 2026)                      |
 | FR-05         | location controls/hook                        | disclosure before explicit permission request; denial preserves browsing |
 | FR-06         | acceptableFix                                 | exact coordinates/accuracy/age boundary tests                            |
 | FR-07         | location hook                                 | 1s stale sweep and permission watch removes fix                          |

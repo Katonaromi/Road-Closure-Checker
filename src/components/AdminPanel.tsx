@@ -1,4 +1,3 @@
-import { parseSaudiInput, saudiInput } from "../domain/time";
 import { useEffect, useRef, useState } from "react";
 import {
   onIdTokenChanged,
@@ -8,6 +7,8 @@ import {
 import { auth, configured, deadline } from "../services/firebase";
 import { listAdmin, write, type Operation } from "../services/closures";
 import { saudi, validate, type Closure, type Input } from "../domain/rules";
+import { forwarded, type ReportGroup } from "../domain/reports";
+import { listReportGroups, resolveReportGroup } from "../services/reports";
 const blank = {
   road: "",
   section: "",
@@ -15,8 +16,6 @@ const blank = {
   source: "",
   lat: "",
   lng: "",
-  start: "",
-  end: "",
 };
 const labels = {
   road: "Road name",
@@ -25,8 +24,6 @@ const labels = {
   source: "Source description",
   lat: "Latitude",
   lng: "Longitude",
-  start: "Start (Saudi time)",
-  end: "End (Saudi time)",
 };
 type Form = typeof blank;
 export function AdminPanel() {
@@ -42,7 +39,9 @@ export function AdminPanel() {
     [errors, setErrors] = useState<Record<string, string>>({}),
     [busy, setBusy] = useState(false),
     [pending, setPending] = useState<Operation | null>(null),
-    [reason, setReason] = useState("");
+    [reason, setReason] = useState(""),
+    [groups, setGroups] = useState<ReportGroup[]>([]),
+    [fromGroup, setFromGroup] = useState<ReportGroup | null>(null);
   const authEpoch = useRef(0);
   const identity = useRef<string | null>(null);
   const adminAccess = useRef(false);
@@ -55,7 +54,9 @@ export function AdminPanel() {
       adminAccess.current = false;
       setAdmin(false);
       setRecords([]);
+      setGroups([]);
       if (changed) {
+        setFromGroup(null);
         setEditing(null);
         setPending(null);
         setForm(blank);
@@ -86,14 +87,19 @@ export function AdminPanel() {
     try {
       const uid = auth.currentUser?.uid;
       const epoch = authEpoch.current;
-      const result = await listAdmin();
+      const [result, reportGroups] = await Promise.all([
+        listAdmin(),
+        listReportGroups(),
+      ]);
       if (
         uid &&
         auth.currentUser?.uid === uid &&
         epoch === authEpoch.current &&
         adminAccess.current
-      )
+      ) {
         setRecords(result);
+        setGroups(reportGroups);
+      }
     } catch {
       setMessage("Management data unavailable. Retry loading records.");
     } finally {
@@ -109,6 +115,10 @@ export function AdminPanel() {
     setMessage("Saving — waiting for database acknowledgement…");
     try {
       await deadline(write(op));
+      if (op.action === "create" && fromGroup) {
+        await resolveReportGroup(fromGroup.id, "Handled", op.closureId);
+        setFromGroup(null);
+      }
       setMessage("Change confirmed by database.");
       setPending(null);
       setEditing(null);
@@ -142,8 +152,6 @@ export function AdminPanel() {
       source: form.source,
       lat: form.lat.trim() ? Number(form.lat) : NaN,
       lng: form.lng.trim() ? Number(form.lng) : NaN,
-      start: parseSaudiInput(form.start),
-      end: parseSaudiInput(form.end),
     };
     const e = validate(input);
     setErrors(e);
@@ -179,7 +187,7 @@ export function AdminPanel() {
       <h2>Administrator workspace</h2>
       <p>
         Provisioned team accounts only. All changes require review before
-        publication.
+        publication. Published closures stay active until closed or removed.
       </p>
       {!admin ? (
         <form
@@ -241,11 +249,89 @@ export function AdminPanel() {
               Sign out
             </button>
           </div>
+          <section className="reports" aria-label="Driver reports">
+            <h3>
+              Driver reports{" "}
+              <span className="count">{groups.filter(forwarded).length}</span>
+            </h3>
+            <p className="muted">
+              A road appears here when {groups[0]?.threshold ?? 3} or more
+              drivers report it. Check the road, then create a closure or
+              dismiss the reports.
+            </p>
+            {groups.filter(forwarded).length === 0 && (
+              <p>No roads have reached the report threshold.</p>
+            )}
+            {groups.filter(forwarded).map((g) => (
+              <article key={g.id} className="report-group">
+                <h4>
+                  {g.road} · {g.count} reports
+                </h4>
+                <p>Sections: {g.sections.join("; ")}</p>
+                <p className="muted">
+                  First report {g.firstAt ? saudi(g.firstAt) : "—"} · Latest{" "}
+                  {g.lastAt ? saudi(g.lastAt) : "—"}
+                </p>
+                <div className="toolbar">
+                  <button
+                    disabled={busy || !!pending}
+                    onClick={() => {
+                      setEditing(null);
+                      setErrors({});
+                      setFromGroup(g);
+                      setForm({
+                        ...blank,
+                        road: g.road,
+                        section: g.sections[g.sections.length - 1] ?? "",
+                        reason: `Road reported closed by ${g.count} drivers`,
+                        source: `Driver reports (${g.count}), checked by administrator`,
+                      });
+                      document.getElementById("closure-road")?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "center",
+                      });
+                    }}
+                  >
+                    Create closure from reports
+                  </button>
+                  <button
+                    disabled={busy || !!pending}
+                    onClick={async () => {
+                      if (!window.confirm(`Dismiss reports for ${g.road}?`))
+                        return;
+                      try {
+                        await resolveReportGroup(g.id, "Dismissed");
+                        setMessage("Reports dismissed.");
+                        await reload();
+                      } catch {
+                        setMessage(
+                          "Could not dismiss reports. Reload and retry.",
+                        );
+                      }
+                    }}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </article>
+            ))}
+            {groups.some((g) => g.status === "Open" && !forwarded(g)) && (
+              <p className="muted">
+                Below threshold:{" "}
+                {groups
+                  .filter((g) => g.status === "Open" && !forwarded(g))
+                  .map((g) => `${g.road} (${g.count} of ${g.threshold})`)
+                  .join(", ")}
+              </p>
+            )}
+          </section>
           <fieldset disabled={busy || !!pending}>
             <legend>
               {editing
                 ? `Edit ${editing.id} (version ${editing.version})`
-                : "Submit a closure"}
+                : fromGroup
+                  ? `New closure from driver reports: ${fromGroup.road}`
+                  : "Submit a closure"}
             </legend>
             {(Object.keys(blank) as (keyof Form)[]).map((k) => (
               <div key={k} className="form-field">
@@ -255,13 +341,7 @@ export function AdminPanel() {
                   aria-describedby={
                     errors[k] ? `closure-error-${k}` : undefined
                   }
-                  type={
-                    k === "start" || k === "end"
-                      ? "datetime-local"
-                      : k === "lat" || k === "lng"
-                        ? "number"
-                        : "text"
-                  }
+                  type={k === "lat" || k === "lng" ? "number" : "text"}
                   step="any"
                   value={form[k]}
                   aria-invalid={!!errors[k]}
@@ -286,6 +366,17 @@ export function AdminPanel() {
                 }}
               >
                 Cancel edit
+              </button>
+            )}
+            {fromGroup && (
+              <button
+                onClick={() => {
+                  setFromGroup(null);
+                  setForm(blank);
+                  setErrors({});
+                }}
+              >
+                Cancel closure from reports
               </button>
             )}
           </fieldset>
@@ -317,7 +408,11 @@ export function AdminPanel() {
                   Source: {c.source} · Point: {c.lat}, {c.lng}
                 </p>
                 <p>
-                  {saudi(c.start)} — {saudi(c.end)}
+                  {c.status === "Approved" && !c.deleted
+                    ? "Active until an administrator closes or removes it"
+                    : c.verifiedAt
+                      ? `Reviewed ${saudi(c.verifiedAt)}`
+                      : "Not yet reviewed"}
                 </p>
                 <details>
                   <summary>Protected management metadata</summary>
@@ -337,9 +432,8 @@ export function AdminPanel() {
                           source: c.source,
                           lat: String(c.lat),
                           lng: String(c.lng),
-                          start: saudiInput(c.start),
-                          end: saudiInput(c.end),
                         });
+                        setFromGroup(null);
                       }}
                     >
                       Edit
