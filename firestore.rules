@@ -13,7 +13,7 @@ service cloud.firestore {
     // Exact schema excludes live positions and arbitrary injected metadata.
     function valid(d) {
       return d.keys().hasOnly([
-          'road', 'section', 'reason', 'source', 'lat', 'lng', 'start', 'end',
+          'road', 'section', 'reason', 'source', 'lat', 'lng',
           'status', 'deleted', 'creator', 'createdAt', 'modifiedAt', 'reviewer',
           'reviewReason', 'verifiedAt', 'version', 'lastOperation', 'action'
         ])
@@ -21,7 +21,6 @@ service cloud.firestore {
         && text(d.reason, 500) && text(d.source, 250)
         && d.lat is number && d.lat >= -90 && d.lat <= 90
         && d.lng is number && d.lng >= -180 && d.lng <= 180
-        && d.start is timestamp && d.end is timestamp && d.end > d.start
         && d.deleted is bool && d.version is int
         && d.modifiedAt == request.time
         && d.lastOperation is string && d.lastOperation.size() > 0;
@@ -37,7 +36,7 @@ service cloud.firestore {
     }
 
     match /closures/{id} {
-      // Public reads use the server's explicit time-filtered field projection.
+      // Public reads use the server's explicit field projection of Approved records.
       allow read: if admin();
       allow create: if admin() && valid(request.resource.data)
         && request.resource.data.status == 'Pending'
@@ -53,7 +52,7 @@ service cloud.firestore {
 
       function transition(n, o) {
         let editable = [
-          'road', 'section', 'reason', 'source', 'lat', 'lng', 'start', 'end',
+          'road', 'section', 'reason', 'source', 'lat', 'lng',
           'status', 'reviewer', 'reviewReason', 'verifiedAt',
           'modifiedAt', 'version', 'lastOperation', 'action'
         ];
@@ -66,7 +65,7 @@ service cloud.firestore {
           && n.diff(o).affectedKeys().hasOnly(editable)
         ) || (
           n.action == 'approve' && o.status == 'Pending' && n.status == 'Approved'
-          && n.end > request.time && n.reviewer == request.auth.uid
+          && n.reviewer == request.auth.uid
           && n.verifiedAt == request.time && n.reviewReason == ''
           && n.diff(o).affectedKeys().hasOnly(review)
         ) || (
@@ -103,6 +102,29 @@ service cloud.firestore {
       }
       allow create: if admin() && receiptMatches();
       allow update, delete: if false;
+    }
+
+    // Driver reports are written only by the trusted submitReport function.
+    match /reports/{id} {
+      allow read: if admin();
+      allow write: if false;
+    }
+
+    // An administrator may only resolve an open report group, once.
+    match /reportGroups/{id} {
+      allow read: if admin();
+      allow create, delete: if false;
+      allow update: if admin()
+        && resource.data.status == 'Open'
+        && request.resource.data.status in ['Handled', 'Dismissed']
+        && request.resource.data.handledBy == request.auth.uid
+        && request.resource.data.handledAt == request.time
+        && request.resource.data.closureId is string
+        && request.resource.data.closureId.size() <= 128
+        && (request.resource.data.status == 'Dismissed'
+            || request.resource.data.closureId.size() > 0)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'handledBy', 'handledAt', 'closureId']);
     }
   }
 }

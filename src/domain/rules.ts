@@ -1,4 +1,3 @@
-import { validTime } from "./time";
 export type Input = {
   road: string;
   section: string;
@@ -6,8 +5,6 @@ export type Input = {
   source: string;
   lat: number;
   lng: number;
-  start: number;
-  end: number;
 };
 export type Closure = Input & {
   id: string;
@@ -43,16 +40,11 @@ export function validate(x: Input) {
   ] as const)
     if (!Number.isFinite(x[k]) || Math.abs(x[k]) > max)
       errors[k] = `Enter a number between -${max} and ${max}`;
-  for (const k of ["start", "end"] as const)
-    if (!validTime(x[k]))
-      errors[k] = "Enter a valid date and time (years 0001–9999)";
-  if (x.end <= x.start) errors.end = "End must be later than start";
   return errors;
 }
-export const active = (
-  c: { status: string; deleted: boolean; start: number; end: number },
-  now: number,
-) => c.status === "Approved" && !c.deleted && c.start <= now && now < c.end;
+/** A closure is active from approval until an administrator closes or removes it. */
+export const active = (c: { status: string; deleted: boolean }) =>
+  c.status === "Approved" && !c.deleted;
 export function acceptableFix(f: Fix | null, now: number): f is Fix {
   return (
     !!f &&

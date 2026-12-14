@@ -14,46 +14,26 @@ export function demoRecords(now, uid) {
       "DEMO - King Fahd Road",
       "Northbound near the sample campus entrance",
       "Approved",
-      -1,
-      48,
     ],
     [
       "DEMO - Prince Mohammed Road",
       "Eastbound demonstration intersection",
       "Approved",
-      -1,
-      48,
     ],
     [
       "DEMO - Corniche Road",
       "Southbound sample maintenance section",
       "Approved",
-      -1,
-      48,
     ],
     [
       "DEMO - Review example",
       "Unpublished record awaiting source review",
       "Pending",
-      -1,
-      48,
     ],
-    [
-      "DEMO - Future example",
-      "Scheduled demonstration; not active yet",
-      "Approved",
-      24,
-      48,
-    ],
-    [
-      "DEMO - Expired example",
-      "Finished demonstration; not active",
-      "Approved",
-      -48,
-      -24,
-    ],
+    ["DEMO - Closed example", "Reopened road; no longer active", "Closed"],
+    ["DEMO - Rejected example", "Source could not be confirmed", "Rejected"],
   ];
-  return descriptions.map(([road, section, status, start, end], i) => ({
+  return descriptions.map(([road, section, status], i) => ({
     id: `local-demo-${i + 1}`,
     road,
     section,
@@ -63,15 +43,29 @@ export function demoRecords(now, uid) {
       "LOCAL DEMONSTRATION FIXTURE - invented scenario, not an official closure feed",
     lat: 26.4207 + i * 0.002,
     lng: 50.0888 + i * 0.001,
-    start: now + start * 3600000,
-    end: now + end * 3600000,
     status,
     deleted: false,
     creator: uid,
     reviewer: status === "Pending" ? "" : uid,
-    reviewReason: "",
+    reviewReason: status === "Rejected" ? "Demonstration review reason" : "",
     version: 1,
     lastOperation: `local-demo-seed-${i + 1}`,
     action: "create",
   }));
+}
+
+/** Fictional driver reports: one road reached the threshold, one has not. */
+export function demoReports() {
+  return [
+    {
+      road: "DEMO - Abu Bakr Al-Siddiq Road",
+      section: "Southbound near the sample exit",
+      count: 3,
+    },
+    {
+      road: "DEMO - Dhahran Street",
+      section: "Westbound demonstration lane",
+      count: 1,
+    },
+  ];
 }

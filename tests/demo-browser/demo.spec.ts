@@ -7,16 +7,10 @@ test("local demo renders the seeded public text view without a Google Maps key",
 }, info) => {
   const now = Date.now();
   const closures = demoRecords(now, "demo-admin").flatMap((c) => {
-    const dto = publicProjection(
-      c.id,
-      {
-        ...c,
-        start: { toMillis: () => c.start },
-        end: { toMillis: () => c.end },
-        verifiedAt: { toMillis: () => now },
-      },
-      now,
-    );
+    const dto = publicProjection(c.id, {
+      ...c,
+      verifiedAt: { toMillis: () => now },
+    });
     return dto ? [dto] : [];
   });
   const mapsRequests: string[] = [];

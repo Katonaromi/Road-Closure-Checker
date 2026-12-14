@@ -95,6 +95,7 @@ it("reproduces the 10s discovery failure and passes a real SDK manifest discover
     expect(getFunctionDiscoveryTimeout()).toBe(120000);
     const build = await discover("extended");
     expect(build.endpoints.publicClosures.entryPoint).toBe("publicClosures");
+    expect(build.endpoints.submitReport.entryPoint).toBe("submitReport");
   } finally {
     if (previous === undefined) delete process.env.FUNCTIONS_DISCOVERY_TIMEOUT;
     else process.env.FUNCTIONS_DISCOVERY_TIMEOUT = previous;

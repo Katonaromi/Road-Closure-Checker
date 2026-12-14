@@ -6,6 +6,23 @@ All 22 pages of the final repository SRS were read, alongside the five-page SPMP
 
 Local workspace: Linux, Node 24.22.1, Java 21.0.13, installed Chromium. GitHub Actions additionally executes the actual source on **Windows with Node 24.13.0 / Temurin Java 26.0.1** and Ubuntu with Node 24.13.0 / Java 21. The Windows entry point is **Windows PowerShell 5.1**. The timeout correction aligns the Functions package and launcher on Node 24. CI now pins npm 11.6.2 as reported on the failing PC.
 
+## Rerun after the 14 Dec 2026 change (no closure dates, driver reports)
+
+All suites were rerun locally (Linux, Node 24, Java 21) after removing closure start/end dates and adding driver reports:
+
+| Check | Result |
+| --- | --- |
+| `npm test` | **44 passed** (8 files): publication without time window, report validation and grouping key, public projection without dates, demo fixture and report endpoint, startup health. |
+| `npm run build` | **Passed**. |
+| `npm run test:rules` | **14 passed**, including report privacy and the Open to Handled/Dismissed update rule; start/end are now rejected as extra fields. |
+| `npm run test:e2e` | **16 passed**, desktop and iPhone layouts; new tests: closures stay listed with no end date, report form shows threshold progress. |
+| `npm run test:demo` | **2 passed**. |
+| Live endpoint/SDK smoke | **3 passed**, including the real `submitReport` function (counts 1 to 3, forwarded at 3, 400/405 errors, admin resolves group, new cycle). |
+| Live browser smoke | **4 passed**: administrator flow plus "Create closure from reports" at the threshold, and an anonymous report showing 1 of 3. |
+| Restore drill | **Passed**: 50 closures, 50 audits, 5 report groups and 10 reports restored and verified (115 documents). |
+
+The tables below record the original runs at the SDD baseline and still describe the earlier date-based behaviour.
+
 CI evidence: [initial Windows/Linux integration run](https://github.com/Katonaromi/Road-Closure-Checker/actions/runs/43607199785) and [expanded live-UI/restore run](https://github.com/Katonaromi/Road-Closure-Checker/actions/runs/43608023440). The PR checks associate every subsequent result with its exact source SHA.
 
 | Check                              | Actual result and limits                                                                                                                                                                                                                                                                                                                                                                                            |

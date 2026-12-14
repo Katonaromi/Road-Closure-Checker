@@ -17,30 +17,15 @@ const input: Input = {
   source: "Demo",
   lat: 0,
   lng: 0,
-  start: now - 1000,
-  end: now + 1000,
 };
 const c: PublicClosure = { ...input, id: "one", verifiedAt: now };
 const fix: Fix = { lat: 0, lng: 0, time: now, accuracy: 100 };
-describe("publication FR-02/04", () => {
-  it("includes only approved, non-deleted, start inclusive/end exclusive", () => {
+describe("publication FR-02", () => {
+  it("includes only approved, non-deleted closures, with no time window", () => {
     for (const status of ["Pending", "Rejected", "Closed"])
-      expect(active({ ...input, status, deleted: false }, now)).toBe(false);
-    expect(active({ ...input, status: "Approved", deleted: true }, now)).toBe(
-      false,
-    );
-    expect(
-      active({ ...input, status: "Approved", deleted: false, start: now }, now),
-    ).toBe(true);
-    expect(
-      active({ ...input, status: "Approved", deleted: false, end: now }, now),
-    ).toBe(false);
-    expect(
-      active(
-        { ...input, status: "Approved", deleted: false, start: now + 1 },
-        now,
-      ),
-    ).toBe(false);
+      expect(active({ ...input, status, deleted: false })).toBe(false);
+    expect(active({ ...input, status: "Approved", deleted: true })).toBe(false);
+    expect(active({ ...input, status: "Approved", deleted: false })).toBe(true);
   });
 });
 describe("validation FR-14", () => {
@@ -61,12 +46,11 @@ describe("validation FR-14", () => {
       expect(validate({ ...input, [key]: " " })).toHaveProperty(key);
     }
   });
-  it("rejects missing/invalid numbers and reversed dates", () => {
+  it("rejects missing or invalid coordinates", () => {
     for (const x of [NaN, Infinity, 91, -91])
       expect(validate({ ...input, lat: x })).toHaveProperty("lat");
     expect(validate({ ...input, lng: 181 })).toHaveProperty("lng");
-    expect(validate({ ...input, start: NaN })).toHaveProperty("start");
-    expect(validate({ ...input, end: input.start })).toHaveProperty("end");
+    expect(validate({ ...input, lng: NaN })).toHaveProperty("lng");
   });
 });
 describe("location FR-06", () => {

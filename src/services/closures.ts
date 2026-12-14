@@ -5,7 +5,6 @@ import {
   getDocsFromServer,
   runTransaction,
   serverTimestamp,
-  Timestamp,
 } from "firebase/firestore";
 import { db, auth, deadline } from "./firebase";
 import { validate, type Input, type Closure } from "../domain/rules";
@@ -13,7 +12,7 @@ export async function listAdmin() {
   const s = await deadline(getDocsFromServer(collection(db, "closures")));
   return s.docs.map((d) => {
     const x = d.data();
-    for (const k of ["start", "end", "createdAt", "modifiedAt", "verifiedAt"])
+    for (const k of ["createdAt", "modifiedAt", "verifiedAt"])
       x[k] = x[k]?.toMillis?.() ?? null;
     return { ...x, id: d.id } as Closure;
   });
@@ -59,14 +58,9 @@ export async function write(op: Operation) {
           throw new Error("Correct invalid fields");
         if (old) {
           const error = actionError(
-            {
-              status: old.status,
-              deleted: old.deleted,
-              end: old.end.toMillis(),
-            },
+            { status: old.status, deleted: old.deleted },
             op.action,
             op.reason,
-            Date.now(),
           );
           if (error) throw new Error(error);
         }
@@ -110,9 +104,6 @@ export async function write(op: Operation) {
           if (op.action === "close") next.status = "Closed";
           if (op.action === "delete") next.deleted = true;
         }
-        if (op.input)
-          for (const k of ["start", "end"] as const)
-            next[k] = Timestamp.fromMillis(op.input[k]);
         for (const k of ["road", "section", "reason", "source"])
           if (typeof next[k] === "string") next[k] = (next[k] as string).trim();
         Object.assign(next, {

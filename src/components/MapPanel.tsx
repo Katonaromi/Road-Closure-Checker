@@ -99,6 +99,15 @@ function LoadedMap({
     <>
       <GoogleMap
         key={attempt}
+        // A created map is not a failure, even if tilesloaded never fires
+        // (seen with some restricted keys). Key errors still use gm_authFailure.
+        onLoad={() => {
+          ready.current = true;
+        }}
+        onIdle={() => {
+          ready.current = true;
+          setTiles(true);
+        }}
         onTilesLoaded={() => {
           ready.current = true;
           setTiles(true);

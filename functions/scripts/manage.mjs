@@ -1,4 +1,5 @@
-import { assertLocalDemo, demoRecords } from "./demo-seed.mjs";
+import { assertLocalDemo, demoRecords, demoReports } from "./demo-seed.mjs";
+import { createHash } from "node:crypto";
 // Trusted operator tool. Never import this into the client.
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -8,6 +9,7 @@ import { dirname } from "node:path";
 initializeApp({ projectId: process.env.GCLOUD_PROJECT || "demo-road-closure" });
 const db = getFirestore();
 const [action, arg] = process.argv.slice(2);
+const COLLECTIONS = ["closures", "audit", "reportGroups", "reports"];
 function encode(value) {
   if (value instanceof Timestamp)
     return { $timestamp: [value.seconds, value.nanoseconds] };
@@ -50,8 +52,6 @@ if (action === "admin") {
   for (const { id, ...data } of demoRecords(Date.now(), user.uid)) {
     batch.set(db.doc(`closures/${id}`), {
       ...data,
-      start: Timestamp.fromMillis(data.start),
-      end: Timestamp.fromMillis(data.end),
       createdAt: FieldValue.serverTimestamp(),
       modifiedAt: FieldValue.serverTimestamp(),
       verifiedAt:
@@ -65,9 +65,35 @@ if (action === "admin") {
       action: "create",
     });
   }
+  for (const r of demoReports()) {
+    const key = r.road.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
+    const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
+    batch.set(db.doc(`reportGroups/${id}`), {
+      road: r.road,
+      roadKey: key,
+      sections: [r.section],
+      count: r.count,
+      threshold: 3,
+      status: "Open",
+      firstAt: FieldValue.serverTimestamp(),
+      lastAt: FieldValue.serverTimestamp(),
+      reachedAt: r.count >= 3 ? FieldValue.serverTimestamp() : null,
+      handledBy: "",
+      handledAt: null,
+      closureId: "",
+    });
+    for (let i = 0; i < r.count; i++)
+      batch.set(db.doc(`reports/${id}-demo-${i + 1}`), {
+        groupId: id,
+        road: r.road,
+        section: r.section,
+        note: "Fictional driver report for the local demo",
+        createdAt: FieldValue.serverTimestamp(),
+      });
+  }
   await batch.commit();
   console.log(
-    "Seeded 6 clearly labeled LOCAL DEMO records (3 active, 1 Pending, 1 future, 1 expired).",
+    "Seeded 6 clearly labeled LOCAL DEMO records (3 active, 1 Pending, 1 Closed, 1 Rejected) and fictional driver reports for 2 roads (1 at the threshold).",
   );
 } else if (action === "seed") {
   if (
@@ -85,7 +111,6 @@ if (action === "admin") {
     });
   }
   await getAuth().setCustomUserClaims(user.uid, { admin: true });
-  const now = Date.now();
   const batch = db.batch();
   for (let i = 0; i < 50; i++) {
     const id = `demo-${String(i).padStart(2, "0")}`;
@@ -100,8 +125,6 @@ if (action === "admin") {
       source: "University demonstration fixture; not official road information",
       lat: 26.4207 + (i % 10) * 0.001,
       lng: 50.0888 + Math.floor(i / 10) * 0.001,
-      start: Timestamp.fromMillis(i === 4 ? now + 3600000 : now - 3600000),
-      end: Timestamp.fromMillis(i === 9 ? now - 1000 : now + 86400000),
       status,
       deleted: i === 14,
       creator: user.uid,
@@ -122,16 +145,41 @@ if (action === "admin") {
       action: "create",
     });
   }
+  for (let g = 0; g < 5; g++) {
+    const id = `demo-group-${g}`;
+    batch.set(db.doc(`reportGroups/${id}`), {
+      road: `Reported demonstration road ${g + 1}`,
+      roadKey: `reported demonstration road ${g + 1}`,
+      sections: ["Northbound sample section"],
+      count: 2,
+      threshold: 3,
+      status: "Open",
+      firstAt: FieldValue.serverTimestamp(),
+      lastAt: FieldValue.serverTimestamp(),
+      reachedAt: null,
+      handledBy: "",
+      handledAt: null,
+      closureId: "",
+    });
+    for (let r = 0; r < 2; r++)
+      batch.set(db.doc(`reports/${id}-${r}`), {
+        groupId: id,
+        road: `Reported demonstration road ${g + 1}`,
+        section: "Northbound sample section",
+        note: "",
+        createdAt: FieldValue.serverTimestamp(),
+      });
+  }
   await batch.commit();
   console.log(
-    "Seeded 50 records. Local-only login: admin@example.test / Local-demo-only-123!",
+    "Seeded 50 records and 10 driver reports in 5 groups. Local-only login: admin@example.test / Local-demo-only-123!",
   );
 } else if (action === "export") {
   const path =
     arg ||
     `../backups/closures-${new Date().toISOString().replaceAll(":", "-")}.json`;
   const collections = {};
-  for (const name of ["closures", "audit"]) {
+  for (const name of COLLECTIONS) {
     const s = await db.collection(name).get();
     collections[name] = Object.fromEntries(
       s.docs.map((d) => [d.id, encode(d.data())]),
@@ -165,13 +213,13 @@ if (action === "admin") {
   if (data.format !== 1) throw Error("Unsupported export format");
   const began = Date.now();
   let count = 0;
-  for (const name of ["closures", "audit"])
-    for (const [id, value] of Object.entries(data.collections[name])) {
+  for (const name of COLLECTIONS)
+    for (const [id, value] of Object.entries(data.collections[name] ?? {})) {
       await db.doc(`${name}/${id}`).set(decode(value));
       count++;
     }
-  for (const name of ["closures", "audit"])
-    for (const [id, value] of Object.entries(data.collections[name])) {
+  for (const name of COLLECTIONS)
+    for (const [id, value] of Object.entries(data.collections[name] ?? {})) {
       const actual = encode((await db.doc(`${name}/${id}`).get()).data());
       if (JSON.stringify(sort(actual)) !== JSON.stringify(sort(value)))
         throw Error(`Restore verification failed: ${name}/${id}`);

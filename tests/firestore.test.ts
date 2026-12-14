@@ -29,8 +29,6 @@ const base = {
   source: "Scenario",
   lat: 26,
   lng: 50,
-  start: Timestamp.fromMillis(now - 10000),
-  end: Timestamp.fromMillis(now + 3600000),
   status: "Pending",
   deleted: false,
   creator: "admin",
@@ -166,8 +164,8 @@ describe("FR-13 to FR-20 transitions/validation", () => {
       { source: "x".repeat(251) },
       { lat: 91 },
       { lng: -181 },
-      { start: base.end },
-      { end: "date" },
+      { start: Timestamp.fromMillis(now) },
+      { end: Timestamp.fromMillis(now + 3600000) },
       { creator: "someone" },
       { gps: { lat: 1 } },
       { road: "   " },
@@ -246,18 +244,15 @@ describe("FR-13 to FR-20 transitions/validation", () => {
     );
     await assertFails(change("close", { status: "Closed" }));
   });
-  it("cannot approve an expired closure or approve twice", async () => {
-    await create(admin, {
-      start: Timestamp.fromMillis(now - 20000),
-      end: Timestamp.fromMillis(now - 10000),
-    });
-    await assertFails(
-      change("approve", {
-        status: "Approved",
-        reviewer: "admin",
-        verifiedAt: serverTimestamp(),
-      }),
-    );
+  it("approves without any time window but never approves twice", async () => {
+    await create();
+    const approve = {
+      status: "Approved",
+      reviewer: "admin",
+      verifiedAt: serverTimestamp(),
+    };
+    await assertSucceeds(change("approve", approve));
+    await assertFails(change("approve", approve));
   });
   it("accepts exact trimmed field limits", async () => {
     await assertSucceeds(
@@ -270,5 +265,70 @@ describe("FR-13 to FR-20 transitions/validation", () => {
         lng: 180,
       }),
     );
+  });
+});
+describe("driver reports", () => {
+  const group = {
+    road: "Demo road",
+    roadKey: "demo road",
+    sections: ["North"],
+    count: 3,
+    threshold: 3,
+    status: "Open",
+    firstAt: Timestamp.fromMillis(now),
+    lastAt: Timestamp.fromMillis(now),
+    reachedAt: Timestamp.fromMillis(now),
+    handledBy: "",
+    handledAt: null,
+    closureId: "",
+  };
+  async function seed(status = "Open") {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "reportGroups", "g1"), { ...group, status });
+      await setDoc(doc(db, "reports", "r1"), {
+        groupId: "g1",
+        road: "Demo road",
+        section: "North",
+        note: "",
+        createdAt: Timestamp.fromMillis(now),
+      });
+    });
+  }
+  const resolve = (changes: Record<string, unknown> = {}, db = admin) =>
+    updateDoc(doc(db, "reportGroups", "g1"), {
+      status: "Handled",
+      handledBy: "admin",
+      handledAt: serverTimestamp(),
+      closureId: "closure-1",
+      ...changes,
+    });
+  it("lets only administrators read reports; nobody writes them from a client", async () => {
+    await seed();
+    await assertSucceeds(getDocs(collection(admin, "reportGroups")));
+    await assertSucceeds(getDocs(collection(admin, "reports")));
+    await assertFails(setDoc(doc(admin, "reports", "forged"), { road: "x" }));
+    await assertFails(setDoc(doc(admin, "reportGroups", "forged"), group));
+    await assertFails(deleteDoc(doc(admin, "reportGroups", "g1")));
+    for (const db of [
+      env.unauthenticatedContext().firestore(),
+      env.authenticatedContext("ordinary").firestore(),
+    ]) {
+      await assertFails(getDocs(collection(db, "reports")));
+      await assertFails(getDoc(doc(db, "reportGroups", "g1")));
+      await assertFails(setDoc(doc(db, "reports", "spam"), { road: "x" }));
+      await assertFails(resolve({}, db));
+    }
+  });
+  it("an administrator resolves an open group once, as Handled with a closure or Dismissed", async () => {
+    await seed();
+    await assertFails(resolve({ closureId: "" }));
+    await assertFails(resolve({ handledBy: "someone" }));
+    await assertFails(resolve({ count: 99 }));
+    await assertFails(resolve({ status: "Open" }));
+    await assertSucceeds(resolve());
+    await assertFails(resolve({ status: "Dismissed", closureId: "" }));
+    await seed();
+    await assertSucceeds(resolve({ status: "Dismissed", closureId: "" }));
   });
 });
